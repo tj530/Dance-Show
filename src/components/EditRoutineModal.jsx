@@ -16,6 +16,7 @@ export default function EditRoutineModal({ routine, numActs, onSave, onClose }) 
     position: routine.position || '',
     style: routine.style || '',
     level: routine.level || '',
+    kiddie: routine.kiddie || false,
   });
 
   function set(field, val) {
@@ -32,6 +33,7 @@ export default function EditRoutineModal({ routine, numActs, onSave, onClose }) 
       position: form.position || null,
       style: form.style.trim(),
       level: form.level.trim(),
+      kiddie: form.kiddie,
     });
   }
 
@@ -73,6 +75,16 @@ export default function EditRoutineModal({ routine, numActs, onSave, onClose }) 
                 <option key={p.value} value={p.value}>{p.label}</option>
               ))}
             </select>
+          </div>
+          <div className="field-row field-row-check">
+            <label>
+              <input
+                type="checkbox"
+                checked={form.kiddie}
+                onChange={e => set('kiddie', e.target.checked)}
+              />
+              Kiddie class <span className="field-hint">(only 1 routine needed between repeats)</span>
+            </label>
           </div>
         </div>
         <div className="modal-actions">

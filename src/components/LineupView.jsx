@@ -93,9 +93,10 @@ function SortableEntry({
           {sameCast     && !conflict      && <span className="same-cast-badge">Same group</span>}
         </div>
         <div className="entry-details">
-          {routine.style && <span className="tag tag-style">{routine.style}</span>}
-          {routine.level && <span className="tag tag-level">{routine.level}</span>}
-          {routine.act   && <span className="tag tag-act">Act {routine.act}</span>}
+          {routine.style   && <span className="tag tag-style">{routine.style}</span>}
+          {routine.level   && <span className="tag tag-level">{routine.level}</span>}
+          {routine.act     && <span className="tag tag-act">Act {routine.act}</span>}
+          {routine.kiddie  && <span className="tag tag-kiddie">Kiddie</span>}
         </div>
         {routine.students.length > 0 && (
           <div className="entry-students">

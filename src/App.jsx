@@ -201,10 +201,10 @@ export default function App() {
    */
   function exportLineup() {
     const routineMap = Object.fromEntries(routines.map(r => [r.id, r]));
-    const headers = ['order', 'type', 'title', 'students', 'act', 'position', 'style', 'level'];
+    const headers = ['order', 'type', 'title', 'students', 'act', 'position', 'style', 'level', 'kiddie'];
     const rows = lineup.map((entry, i) => {
       if (entry.type === 'intermission') {
-        return { order: i + 1, type: 'intermission', title: entry.label, students: '', act: '', position: '', style: '', level: '' };
+        return { order: i + 1, type: 'intermission', title: entry.label, students: '', act: '', position: '', style: '', level: '', kiddie: '' };
       }
       const r = routineMap[entry.routineId] || {};
       return {
@@ -213,6 +213,7 @@ export default function App() {
         students: (r.students || []).join('; '),
         act: r.act || '', position: r.position || '',
         style: r.style || '', level: r.level || '',
+        kiddie: r.kiddie ? 'true' : '',
       };
     });
     const csv = [headers.join(','), ...rows.map(row =>

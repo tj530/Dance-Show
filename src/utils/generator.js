@@ -58,16 +58,15 @@ export function scoreLineup(orderedRoutines, buffer) {
   let score = 0;
 
   for (let i = 0; i < orderedRoutines.length; i++) {
-    // Check this routine against the previous `buffer` routines for shared dancers.
-    // Skip pairs with an identical cast — the same group performing twice is intentional
-    // and can be placed close together without needing a change gap.
     for (let j = Math.max(0, i - buffer); j < i; j++) {
-      if (sameExactCast(orderedRoutines[i], orderedRoutines[j])) continue;
+      // Kiddie classes only need 1 routine between them instead of the full buffer
+      const effectiveBuffer = (orderedRoutines[i].kiddie && orderedRoutines[j].kiddie) ? 1 : buffer;
+      if (i - j > effectiveBuffer) continue;
       const shared = sharedStudentCount(orderedRoutines[i], orderedRoutines[j]);
       if (shared > 0) {
-        const gap       = i - j;                 // how far apart they are
-        const violation = buffer - gap + 1;      // how badly the buffer is broken
-        score += shared * violation * violation; // squared so closer = much worse
+        const gap       = i - j;
+        const violation = effectiveBuffer - gap + 1;
+        score += shared * violation * violation;
       }
     }
 
@@ -121,8 +120,8 @@ export function detectConflicts(orderedRoutines, buffer) {
   for (let i = 0; i < orderedRoutines.length; i++) {
     const students = new Set(orderedRoutines[i].students);
     for (let j = Math.max(0, i - buffer); j < i; j++) {
-      // Identical-cast routines are exempt — same group performing twice is not a conflict
-      if (sameExactCast(orderedRoutines[i], orderedRoutines[j])) continue;
+      const effectiveBuffer = (orderedRoutines[i].kiddie && orderedRoutines[j].kiddie) ? 1 : buffer;
+      if (i - j > effectiveBuffer) continue;
       for (const s of orderedRoutines[j].students) {
         if (students.has(s)) {
           conflictIds.add(orderedRoutines[i].id);

@@ -169,6 +169,9 @@ function parseRow(row, index) {
   const positionRaw = String(row.position || '').trim().toLowerCase().replace(/\s+/g, '-');
   const position = VALID_POSITIONS.includes(positionRaw) ? positionRaw : null;
 
+  const kiddieRaw = String(row.kiddie || '').trim().toLowerCase();
+  const kiddie = kiddieRaw === 'true' || kiddieRaw === '1' || kiddieRaw === 'yes';
+
   return {
     id: `r-${Date.now()}-${index}`,
     title,
@@ -177,6 +180,7 @@ function parseRow(row, index) {
     position,
     style: (row.style || '').trim(),
     level: (row.level || '').trim(),
+    kiddie,
   };
 }
 
@@ -185,11 +189,11 @@ function parseRow(row, index) {
  * Shows the expected column names and a few example rows.
  */
 export function getSampleCSV() {
-  return `title,students,act,position,style,level
-Opening Number,Alice;Bob;Carol,1,opening,Ballet,Advanced
-Hip Hop Crew,Dave;Eve,1,,Hip-Hop,Intermediate
-Tap Trio,Frank;Grace;Henry,,,,Tap,Beginner
-Jazz Quartet,Irene;Jack;Karen;Liam,2,,Jazz,Advanced
-Finale Number,Alice;Dave;Frank;Irene,2,finale,Contemporary,Advanced
+  return `title,students,act,position,style,level,kiddie
+Opening Number,Alice;Bob;Carol,1,opening,Ballet,Advanced,
+Hip Hop Crew,Dave;Eve,1,,Hip-Hop,Intermediate,
+Tiny Tappers,Lily;Mia;Noah,,,,Tap,Beginner,true
+Jazz Quartet,Irene;Jack;Karen;Liam,2,,Jazz,Advanced,
+Finale Number,Alice;Dave;Frank;Irene,2,finale,Contemporary,Advanced,
 `;
 }

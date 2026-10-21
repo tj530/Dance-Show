@@ -9,7 +9,7 @@ const POSITIONS = [
 ];
 
 const blank = () => ({
-  title: '', students: '', act: '', position: '', style: '', level: '',
+  title: '', students: '', act: '', position: '', style: '', level: '', kiddie: false,
 });
 
 /**
@@ -45,6 +45,7 @@ export default function AddRoutineModal({ routines, lineupRoutineIds, numActs, o
       position: form.position || null,
       style: form.style.trim(),
       level: form.level.trim(),
+      kiddie: form.kiddie,
     };
     onAdd(newRoutine, true);
   }
@@ -137,6 +138,16 @@ export default function AddRoutineModal({ routines, lineupRoutineIds, numActs, o
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
               </select>
+            </div>
+            <div className="field-row field-row-check">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.kiddie}
+                  onChange={e => set('kiddie', e.target.checked)}
+                />
+                Kiddie class <span className="field-hint">(only 1 routine needed between repeats)</span>
+              </label>
             </div>
             <button type="submit" className="btn-primary">Create and Add to Lineup</button>
           </form>
