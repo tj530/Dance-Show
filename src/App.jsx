@@ -7,6 +7,8 @@ import ImportPanel from './components/ImportPanel';
 import EditRoutineModal from './components/EditRoutineModal';
 import AddRoutineModal from './components/AddRoutineModal';
 import VisualizationPanel from './components/VisualizationPanel';
+import CostumesPage from './components/costumes/CostumesPage';
+import { loadCostumeData, saveCostumeData, defaultCostumeData } from './utils/costumeStorage';
 import { generateLineup } from './utils/generator';
 import {
   loadRoutines, saveRoutines,
@@ -21,6 +23,7 @@ export default function App() {
   const [routines, setRoutines]         = useState(() => loadRoutines());
   const [lineup, setLineup]             = useState(() => loadLineup());
   const [settings, setSettings]         = useState(() => loadSettings());
+  const [costumeData, setCostumeData]   = useState(() => loadCostumeData());
 
   // Score log from the last optimizer run — fed into the Analytics charts
   const [scoreLog, setScoreLog]         = useState([]);
@@ -40,6 +43,7 @@ export default function App() {
   useEffect(() => { saveRoutines(routines); }, [routines]);
   useEffect(() => { saveLineup(lineup); },   [lineup]);
   useEffect(() => { saveSettings(settings); }, [settings]);
+  useEffect(() => { saveCostumeData(costumeData); }, [costumeData]);
   useEffect(() => { liveOptimizeRef.current = liveOptimize; }, [liveOptimize]);
 
   // ── Live optimize effect ──────────────────────────────────────
@@ -78,6 +82,18 @@ export default function App() {
   }
 
   function saveEditedRoutine(updated) {
+    // Costume data is keyed by routine title, so carry it over if the title changed
+    const old = routines.find(r => r.id === updated.id);
+    if (old && old.title !== updated.title) {
+      setCostumeData(d => {
+        const move = obj => {
+          if (!(old.title in obj)) return obj;
+          const { [old.title]: val, ...rest } = obj;
+          return { ...rest, [updated.title]: val };
+        };
+        return { ...d, costumes: move(d.costumes), assignments: move(d.assignments) };
+      });
+    }
     setRoutines(prev => prev.map(r => r.id === updated.id ? updated : r));
     // Keep the lineup entry's display label in sync with the new title
     setLineup(prev => prev.map(e =>
@@ -286,8 +302,8 @@ export default function App() {
   }
 
   const lineupRoutineIds = new Set(lineup.map(e => e.routineId).filter(Boolean));
-  const ALL_TABS = ['routines', 'lineup', 'analytics', 'import', 'reset'];
-  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', import: 'Import', reset: 'Reset' };
+  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'import', 'reset'];
+  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', import: 'Import', reset: 'Reset' };
 
   return (
     <div className="app">
@@ -357,6 +373,13 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'costumes' && (
+          <CostumesPage
+            routines={routines} lineup={lineup} showName={settings.showName}
+            data={costumeData} setData={setCostumeData} showToast={showToast}
+          />
+        )}
+
         {activeTab === 'import' && (
           <div className="import-page">
             <ImportPanel onImport={handleImport} />
@@ -392,6 +415,18 @@ export default function App() {
                       setRoutines([]); setLineup([]); showToast('All routines removed');
                     }
                   }}>Remove All Routines</button>
+                </div>
+
+                <div className="reset-row">
+                  <div className="reset-row-info">
+                    <strong>Clear costume data</strong>
+                    <span>Deletes costumes, sizes, measurements, size charts and pickups. Routines are kept.</span>
+                  </div>
+                  <button className="btn-danger" disabled={costumeData.settings.staffMode} title={costumeData.settings.staffMode ? 'Switch to Owner view on the Costumes tab first' : ''} onClick={() => {
+                    if (window.confirm('Delete ALL costume data (costumes, sizes, measurements, size charts, pickups)? Consider using "Back up" on the Costumes tab first.')) {
+                      setCostumeData(d => ({ ...defaultCostumeData(), settings: d.settings })); showToast('Costume data cleared');
+                    }
+                  }}>Clear Costume Data</button>
                 </div>
 
                 <div className="reset-row reset-row-destructive">

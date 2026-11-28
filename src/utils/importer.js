@@ -66,6 +66,7 @@ export function expandDSPClasses(classes, counts) {
       routines.push({
         id: `r-${Date.now()}-${routines.length}`,
         title: count === 1 ? title : `${title} ${n}`,
+        className: title, // the enrolled class — used to pack one garment bag per dancer per class
         students,
         act: null,       // no act preference — optimizer will assign
         position: null,  // no special position
