@@ -51,7 +51,8 @@ service cloud.firestore {
         && d.name is string && d.name.size() <= 200
         && d.vendor is string && d.vendor.size() <= 200
         && d.updatedBy == request.auth.uid
-        && !('unitCost' in d) && !('extraCost' in d);
+        && !('unitCost' in d) && !('extraCost' in d)
+        && (!('accessories' in d) || (d.accessories is list && d.accessories.size() <= 20));
     }
 
     match /costumes/{id} {

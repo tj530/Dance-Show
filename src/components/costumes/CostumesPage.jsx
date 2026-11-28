@@ -39,6 +39,7 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
         name: sh.name, vendor: sh.vendor,
         tightsNeeded: sh.tightsNeeded, tightsColor: sh.tightsColor, tightsStyle: sh.tightsStyle,
         sharedId: sh.id, hasPhoto: sh.hasPhoto,
+        sharedAccessories: (sh.accessories || []).map(a => a.name).filter(Boolean),
       };
     }
     return { ...ownData, costumes };

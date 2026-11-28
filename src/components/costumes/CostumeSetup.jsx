@@ -120,8 +120,8 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
         <Field label="Color">
           <input value={c.color || ''} onChange={e => set('color', e.target.value)} />
         </Field>
-        <Field label="Also in the bag" wide>
-          <input value={c.accessories || ''} placeholder="e.g. headpiece, gloves (shown on the label with the tights)" onChange={e => set('accessories', e.target.value)} />
+        <Field label="Other items for the label" wide>
+          <input value={c.accessories || ''} placeholder="anything not listed as an accessory above (shown on the label)" onChange={e => set('accessories', e.target.value)} />
         </Field>
         <Field label="Order status">
           <select value={c.status || 'not-ordered'} onChange={e => set('status', e.target.value)}>

@@ -56,7 +56,7 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
       body.push(`<div class="${vi > 0 ? 'page-break' : ''}"><h2>${escapeHtml(vendor)}</h2>`);
       items.forEach(it => {
         const c = it.costume;
-        const details = [c.styleNumber && `Style #${c.styleNumber}`, c.color && `Color: ${c.color}`, c.orderNumber && `Order #${c.orderNumber}`, tightsText(c)].filter(Boolean).join(' · ');
+        const details = [c.styleNumber && `Style #${c.styleNumber}`, c.color && `Color: ${c.color}`, c.orderNumber && `Order #${c.orderNumber}`, tightsText(c), c.sharedAccessories?.length && `Accessories: ${c.sharedAccessories.join(', ')}`].filter(Boolean).join(' · ');
         body.push(`<div class="section"><h3>${escapeHtml(it.routine.title)} — ${escapeHtml(c.name)}</h3>${details ? `<div class="sub">${escapeHtml(details)}</div>` : ''}
           <table><tr><th>Size</th><th class="num">Qty</th>${withNames ? '<th>Dancers</th>' : ''}</tr>
           ${it.sizes.map(s => `<tr><td>${escapeHtml(s.size)}</td><td class="num">${s.dancers.length}</td>${withNames ? `<td>${escapeHtml(s.dancers.join(', '))}</td>` : ''}</tr>`).join('')}
@@ -120,6 +120,7 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
                   <span className={`cos-status st-${it.status.key}`}>{it.status.label}</span>
                 </div>
                 <div className="field-hint">{it.costume.name}{it.costume.styleNumber ? ` · #${it.costume.styleNumber}` : ''}{it.costume.color ? ` · ${it.costume.color}` : ''}{tightsText(it.costume) ? ` · ${tightsText(it.costume)}` : ''}</div>
+                {it.costume.sharedAccessories?.length > 0 && <div className="field-hint">Accessories: {it.costume.sharedAccessories.join(', ')}</div>}
                 <div className="cos-size-chips">
                   {it.sizes.map(s => (
                     <span key={s.size} className="cos-size-chip" title={s.dancers.join(', ')}><b>{s.size}</b> × {s.dancers.length}</span>

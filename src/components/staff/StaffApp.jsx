@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { subscribeClasses, subscribeCostumes, getPhoto } from '../../cloud';
+import { subscribeClasses, subscribeCostumes, getPhoto, accessoryPhotoId } from '../../cloud';
 import CostumeEditor from '../shared/CostumeEditor';
 import { tightsText } from '../../utils/costumeText';
 import '../costumes/costumes.css';
@@ -124,8 +124,30 @@ export function CostumeCard({ costume, showRoutine, onEdit }) {
         <strong>{costume.name}</strong>
         <span className="field-hint">{costume.vendor}</span>
         <span className="staff-tights">{tightsText(costume) || '—'}</span>
+        {costume.accessories?.length > 0 && (
+          <div className="acc-chips">
+            {costume.accessories.map(a => <AccessoryChip key={a.id} costumeId={costume.id} accessory={a} />)}
+          </div>
+        )}
         {onEdit && <button className="btn-sm btn-edit" onClick={onEdit}>Edit</button>}
       </div>
     </div>
+  );
+}
+
+function AccessoryChip({ costumeId, accessory }) {
+  const [loaded, setLoaded] = useState({ id: null, data: null });
+  const pid = accessoryPhotoId(costumeId, accessory.id);
+  useEffect(() => {
+    let live = true;
+    if (accessory.hasPhoto) getPhoto(pid).then(data => live && setLoaded({ id: pid, data })).catch(() => {});
+    return () => { live = false; };
+  }, [pid, accessory.hasPhoto]);
+  const photo = accessory.hasPhoto && loaded.id === pid ? loaded.data : null;
+  return (
+    <span className={`acc-chip ${accessory.hasPhoto ? '' : 'no-photo'}`}>
+      {accessory.hasPhoto && (photo ? <img src={photo} alt="" /> : <span className="acc-noimg" />)}
+      {accessory.name}
+    </span>
   );
 }

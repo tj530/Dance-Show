@@ -40,7 +40,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
         if (onlyReceived && !routinesForDancer.every(r => data.assignments[r.title]?.[d]?.received)) continue;
         const accessories = [...new Set(routinesForDancer.flatMap(r => {
           const c = data.costumes[r.title];
-          return [c?.accessories?.trim(), c?.tightsNeeded === 'yes' ? tightsText(c).replace('Tights: ', 'tights (') + ')' : ''];
+          return [...(c?.sharedAccessories || []), c?.accessories?.trim(), c?.tightsNeeded === 'yes' ? tightsText(c).replace('Tights: ', 'tights (') + ')' : ''];
         }).filter(Boolean))].join('; ');
         const list = dancerClasses.get(d);
         out.push({

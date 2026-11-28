@@ -117,6 +117,11 @@ export function subscribeClasses(classKeys, cb) {
 /** Fields staff and admin both see and edit. Costs never go here. */
 export const SHARED_COSTUME_FIELDS = ['name', 'vendor', 'tightsNeeded', 'tightsColor', 'tightsStyle'];
 
+/** Accessory photos are stored next to the costume photo, one document each. */
+export function accessoryPhotoId(costumeId, accessoryId) {
+  return `${costumeId}--acc-${accessoryId}`;
+}
+
 export function subscribeCostumes(classKeys, cb) {
   if (classKeys === null) {
     return onSnapshot(collection(db, 'costumes'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), onListenError('costumes'));
@@ -144,9 +149,11 @@ export function costumeIdFor(routineTitle) {
 /**
  * Create or update the shared costume for a routine.
  * photo: data URL to set, null to remove, undefined to leave unchanged.
+ * accessories: [{ id, name, photo (same meaning as above), hadPhoto }] — the full new list.
+ * removedAccessories: [{ id, hasPhoto }] that were deleted, so their photos are cleaned up.
  * (We don't read the doc first: staff aren't allowed to read a costume that doesn't exist yet.)
  */
-export async function saveCostume({ classKey, routineTitle, fields, photo, user, isNew }) {
+export async function saveCostume({ classKey, routineTitle, fields, photo, user, isNew, accessories, removedAccessories = [] }) {
   const id = costumeIdFor(routineTitle);
   const ref = doc(db, 'costumes', id);
   const clean = {};
@@ -156,16 +163,39 @@ export async function saveCostume({ classKey, routineTitle, fields, photo, user,
     : {};
   const photoPatch = photo === undefined ? {} : { hasPhoto: Boolean(photo) };
 
+  let accPatch = {};
+  if (accessories) {
+    for (const a of accessories) {
+      const pid = accessoryPhotoId(id, a.id);
+      if (a.photo) { await setDoc(doc(db, 'costumePhotos', pid), { classKey, data: a.photo }); photoCache.set(pid, a.photo); }
+      if (a.photo === null) { await deleteDoc(doc(db, 'costumePhotos', pid)).catch(() => {}); photoCache.delete(pid); }
+    }
+    accPatch = {
+      accessories: accessories.map(a => ({
+        id: a.id,
+        name: String(a.name || '').trim().slice(0, 100),
+        hasPhoto: a.photo === undefined ? Boolean(a.hadPhoto) : Boolean(a.photo),
+      })),
+    };
+  }
+
   if (photo) { await setDoc(doc(db, 'costumePhotos', id), { classKey, data: photo }); photoCache.set(id, photo); }
   await setDoc(ref, {
-    ...base, ...clean, ...photoPatch, classKey, routineTitle,
+    ...base, ...clean, ...photoPatch, ...accPatch, classKey, routineTitle,
     updatedBy: user.uid, updatedByName: user.name, updatedAt: serverTimestamp(),
   }, { merge: true });
   if (photo === null) { await deleteDoc(doc(db, 'costumePhotos', id)).catch(() => {}); photoCache.delete(id); }
+  for (const a of removedAccessories) {
+    if (a.hasPhoto) await deleteDoc(doc(db, 'costumePhotos', accessoryPhotoId(id, a.id))).catch(() => {});
+  }
   return id;
 }
 
-export async function deleteCostume(id) {
+/** Delete a costume, its photo and its accessory photos. */
+export async function deleteCostume(id, accessories = []) {
+  for (const a of accessories) {
+    if (a.hasPhoto) await deleteDoc(doc(db, 'costumePhotos', accessoryPhotoId(id, a.id))).catch(() => {});
+  }
   await deleteDoc(doc(db, 'costumePhotos', id)).catch(() => {});
   await deleteDoc(doc(db, 'costumes', id));
 }
