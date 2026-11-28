@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   LABEL_TEMPLATES, labelSheetDocument, printHtml, effectiveSize, slotMap,
 } from '../../utils/costumes';
+import { tightsText } from '../../utils/costumeText';
 
 const PREVIEW_SCALE = 0.6;
 
@@ -37,7 +38,10 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
         if (dancerFilter && !d.toLowerCase().includes(dancerFilter.toLowerCase())) continue;
         const routinesForDancer = c.routines.filter(r => r.students.includes(d));
         if (onlyReceived && !routinesForDancer.every(r => data.assignments[r.title]?.[d]?.received)) continue;
-        const accessories = [...new Set(routinesForDancer.map(r => data.costumes[r.title]?.accessories?.trim()).filter(Boolean))].join('; ');
+        const accessories = [...new Set(routinesForDancer.flatMap(r => {
+          const c = data.costumes[r.title];
+          return [c?.accessories?.trim(), c?.tightsNeeded === 'yes' ? tightsText(c).replace('Tights: ', 'tights (') + ')' : ''];
+        }).filter(Boolean))].join('; ');
         const list = dancerClasses.get(d);
         out.push({
           dancer: d,

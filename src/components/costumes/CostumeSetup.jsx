@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import {
   costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL, slotMap,
 } from '../../utils/costumes';
+import CostumeEditor from '../shared/CostumeEditor';
+import { CostumeCard } from '../staff/StaffApp';
 
 /**
  * Costumes & Sizes — pick a class on the left, then for each of its routines enter the
  * costume details and confirm every dancer's size. Sizes are suggested from the dancer's
  * measurements and the costume's vendor size chart; any size can be overridden by hand.
  */
-export default function CostumeSetup({ classes, lineup, data, api, staff }) {
+export default function CostumeSetup({ classes, lineup, data, api, staff, sharedByTitle, profile }) {
   const [selected, setSelected] = useState(classes[0]?.key);
   const [search, setSearch] = useState('');
   const cls = classes.find(c => c.key === selected) || classes[0];
@@ -51,15 +53,16 @@ export default function CostumeSetup({ classes, lineup, data, api, staff }) {
 
       <div className="cos-detail">
         {cls && cls.routines.map(r => (
-          <RoutineCostume key={r.id} routine={r} slot={slots[r.id]} data={data} api={api} staff={staff}
-            multiple={cls.routines.length > 1} />
+          <RoutineCostume key={r.id} routine={r} classKey={cls.key} slot={slots[r.id]} data={data} api={api} staff={staff}
+            multiple={cls.routines.length > 1} shared={sharedByTitle[r.title]} profile={profile} />
         ))}
       </div>
     </div>
   );
 }
 
-function RoutineCostume({ routine, slot, data, api, staff, multiple }) {
+function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, shared, profile }) {
+  const [editingShared, setEditingShared] = useState(false);
   const c = data.costumes[routine.title] || {};
   const chart = c.chartId ? data.sizeCharts.find(x => x.id === c.chartId) : null;
   const st = costumeStatus(data, routine);
@@ -79,13 +82,32 @@ function RoutineCostume({ routine, slot, data, api, staff, multiple }) {
         <span className={`cos-status st-${st.key}`}>{st.label}</span>
       </div>
 
+      <div className="cos-shared">
+        <div className="cos-shared-head">
+          <h3>Costume <span className="field-hint">— shared with staff</span></h3>
+          {shared && !editingShared && <button className="btn-sm btn-edit" onClick={() => setEditingShared(true)}>Edit</button>}
+        </div>
+        {editingShared ? (
+          <CostumeEditor compact classes={[{ name: classKey, routines: [routine.title] }]}
+            fixed={{ classKey, routineTitle: routine.title }} costume={shared || null}
+            prefill={shared ? null : { name: c.name, vendor: c.vendor }}
+            user={{ uid: profile?.uid, name: profile?.name || 'Owner' }}
+            onDone={() => setEditingShared(false)} />
+        ) : shared ? (
+          <div className="cos-shared-card">
+            <CostumeCard costume={shared} />
+            <p className="field-hint">Added by {shared.createdByName || 'unknown'}{shared.updatedByName && shared.updatedByName !== shared.createdByName ? ` · last changed by ${shared.updatedByName}` : ''}</p>
+          </div>
+        ) : (
+          <div className="cos-shared-empty">
+            <span>{c.name ? <>“{c.name}” — not shared with staff yet.</> : 'No costume added yet — staff assigned to this class can add it, or add it yourself.'}</span>
+            <button className="btn-sm cos-btn-accent" onClick={() => setEditingShared(true)}>{c.name ? 'Add photo & details' : 'Add costume'}</button>
+          </div>
+        )}
+      </div>
+
+      <h3 className="cos-h3">Ordering details <span className="field-hint">— only you see these</span></h3>
       <div className="cos-form">
-        <Field label="Costume name / description" wide>
-          <input value={c.name || ''} placeholder="e.g. Red sequin tutu" onChange={e => set('name', e.target.value)} />
-        </Field>
-        <Field label="Vendor">
-          <input value={c.vendor || ''} placeholder="e.g. Weissman" onChange={e => set('vendor', e.target.value)} />
-        </Field>
         <Field label="Size chart">
           <select value={c.chartId || ''} onChange={e => set('chartId', e.target.value)}>
             <option value="">— none —</option>
@@ -98,8 +120,8 @@ function RoutineCostume({ routine, slot, data, api, staff, multiple }) {
         <Field label="Color">
           <input value={c.color || ''} onChange={e => set('color', e.target.value)} />
         </Field>
-        <Field label="Included in bag" wide>
-          <input value={c.accessories || ''} placeholder="e.g. headpiece, gloves, tights (shown on the label)" onChange={e => set('accessories', e.target.value)} />
+        <Field label="Also in the bag" wide>
+          <input value={c.accessories || ''} placeholder="e.g. headpiece, gloves (shown on the label with the tights)" onChange={e => set('accessories', e.target.value)} />
         </Field>
         <Field label="Order status">
           <select value={c.status || 'not-ordered'} onChange={e => set('status', e.target.value)}>

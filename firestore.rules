@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// Security rules for the Dance Show app.
+// Paste this into Firebase console → Firestore Database → Rules (or deploy with the Firebase CLI).
+//
+//  • The owner (admin) can read and write everything.
+//  • Staff can only see and edit costumes for the classes the admin assigned to them.
+//  • Staff can never read adminData — that's where costs, sizes and measurements live.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function hasProfile() { return signedIn() && exists(profilePath()); }
+    function profile() { return get(profilePath()).data; }
+    function isAdmin() { return hasProfile() && profile().role == 'admin'; }
+    function isStaff() { return hasProfile() && profile().role == 'staff'; }
+    function canClass(classKey) { return isAdmin() || (isStaff() && classKey in profile().classes); }
+    function bootstrapPath() { return /databases/$(database)/documents/meta/bootstrap; }
+
+    // First-run: lets the very first account become the owner, once.
+    match /meta/bootstrap {
+      allow read: if true;
+      allow create: if signedIn()
+        && !exists(bootstrapPath())
+        && getAfter(profilePath()).data.role == 'admin';
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.role == 'admin'
+            && !exists(bootstrapPath()) && existsAfter(bootstrapPath()));
+      allow update, delete: if isAdmin();
+    }
+
+    // Owner-only data: routines, lineup, settings, costume costs, sizes, measurements.
+    match /adminData/{name} {
+      allow read, write: if isAdmin();
+    }
+
+    match /classes/{id} {
+      allow read: if isAdmin() || (isStaff() && resource.data.name in profile().classes);
+      allow write: if isAdmin();
+    }
+
+    function validCostume() {
+      let d = request.resource.data;
+      return d.classKey is string && d.routineTitle is string
+        && d.name is string && d.name.size() <= 200
+        && d.vendor is string && d.vendor.size() <= 200
+        && d.updatedBy == request.auth.uid
+        && !('unitCost' in d) && !('extraCost' in d);
+    }
+
+    match /costumes/{id} {
+      allow read: if canClass(resource.data.classKey);
+      allow create: if canClass(request.resource.data.classKey) && validCostume();
+      allow update: if canClass(resource.data.classKey)
+        && canClass(request.resource.data.classKey) && validCostume();
+      allow delete: if canClass(resource.data.classKey);
+    }
+
+    match /costumePhotos/{id} {
+      allow read: if canClass(resource.data.classKey);
+      allow create, update: if canClass(request.resource.data.classKey)
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 900000;
+      allow delete: if canClass(resource.data.classKey);
+    }
+  }
+}

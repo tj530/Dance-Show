@@ -23,10 +23,26 @@ const SUBTABS = [
  * print garment-bag labels and check off pickups.
  * All data is kept in `data` (see costumeStorage.js) and saved by App.
  */
-export default function CostumesPage({ routines, lineup, showName, data, setData, showToast }) {
+export default function CostumesPage({ routines, lineup, showName, data: ownData, setData, showToast, sharedCostumes = [], profile }) {
   const [sub, setSub] = useState('setup');
   const classes = useMemo(() => buildClasses(routines), [routines]);
-  const staff = data.settings.staffMode;
+  const staff = ownData.settings.staffMode;
+
+  // Costume name, vendor, tights and photo come from the shared (staff-editable) costume;
+  // costs, sizes, order status etc. stay in the owner's private data. Panels see them merged.
+  const sharedByTitle = useMemo(() => Object.fromEntries(sharedCostumes.map(c => [c.routineTitle, c])), [sharedCostumes]);
+  const data = useMemo(() => {
+    const costumes = { ...ownData.costumes };
+    for (const [title, sh] of Object.entries(sharedByTitle)) {
+      costumes[title] = {
+        ...(costumes[title] || {}),
+        name: sh.name, vendor: sh.vendor,
+        tightsNeeded: sh.tightsNeeded, tightsColor: sh.tightsColor, tightsStyle: sh.tightsStyle,
+        sharedId: sh.id, hasPhoto: sh.hasPhoto,
+      };
+    }
+    return { ...ownData, costumes };
+  }, [ownData, sharedByTitle]);
 
   // ── Mutation helpers (all immutable updates) ──────────────────
   const api = {
@@ -150,7 +166,7 @@ export default function CostumesPage({ routines, lineup, showName, data, setData
     );
   }
 
-  const props = { routines, lineup, classes, data, api, staff, showName, showToast };
+  const props = { routines, lineup, classes, data, api, staff, showName, showToast, sharedByTitle, profile };
 
   return (
     <div className="costumes-page">

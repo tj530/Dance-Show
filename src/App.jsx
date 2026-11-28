@@ -8,7 +8,11 @@ import EditRoutineModal from './components/EditRoutineModal';
 import AddRoutineModal from './components/AddRoutineModal';
 import VisualizationPanel from './components/VisualizationPanel';
 import CostumesPage from './components/costumes/CostumesPage';
+import StaffPanel from './components/staff/StaffPanel';
 import { loadCostumeData, saveCostumeData, defaultCostumeData } from './utils/costumeStorage';
+import { buildClasses } from './utils/costumes';
+import { saveAdminDoc, syncClasses, subscribeCostumes } from './cloud';
+import './components/staff/staff.css';
 import { generateLineup } from './utils/generator';
 import {
   loadRoutines, saveRoutines,
@@ -18,12 +22,27 @@ import {
 } from './utils/storage';
 import './App.css';
 
-export default function App() {
-  // Core data — persisted to localStorage via the save effects below
-  const [routines, setRoutines]         = useState(() => loadRoutines());
-  const [lineup, setLineup]             = useState(() => loadLineup());
-  const [settings, setSettings]         = useState(() => loadSettings());
-  const [costumeData, setCostumeData]   = useState(() => loadCostumeData());
+/**
+ * The owner (admin) app.
+ * cloud: data loaded from Firestore at sign-in. Anything missing there (first sign-in) is taken
+ * from this browser's saved data, so existing work is copied up to the online account automatically.
+ */
+export default function App({ profile, cloud = {}, onSignOut }) {
+  // Core data — saved to Firestore (and this browser as a backup) by the effects below
+  const [routines, setRoutines]         = useState(() => cloud.routines    ?? loadRoutines());
+  const [lineup, setLineup]             = useState(() => cloud.lineup      ?? loadLineup());
+  const [settings, setSettings]         = useState(() => cloud.settings    ?? loadSettings());
+  const [costumeData, setCostumeData]   = useState(() => {
+    const d = defaultCostumeData();
+    const c = cloud.costumeData ?? loadCostumeData();
+    return { ...d, ...c, settings: { ...d.settings, ...(c.settings || {}) } };
+  });
+
+  // Costumes added by staff (and by you) — shared, live from Firestore
+  const [sharedCostumes, setSharedCostumes] = useState([]);
+  useEffect(() => subscribeCostumes(null, setSharedCostumes), []);
+
+  const saveStatus = useCloudSaves({ routines, lineup, settings, costumeData });
 
   // Score log from the last optimizer run — fed into the Analytics charts
   const [scoreLog, setScoreLog]         = useState([]);
@@ -44,6 +63,12 @@ export default function App() {
   useEffect(() => { saveLineup(lineup); },   [lineup]);
   useEffect(() => { saveSettings(settings); }, [settings]);
   useEffect(() => { saveCostumeData(costumeData); }, [costumeData]);
+
+  // Publish the class list so staff can choose a class (debounced)
+  useEffect(() => {
+    const t = setTimeout(() => { syncClasses(buildClasses(routines)).catch(err => console.error('Class sync failed', err)); }, 1500);
+    return () => clearTimeout(t);
+  }, [routines]);
   useEffect(() => { liveOptimizeRef.current = liveOptimize; }, [liveOptimize]);
 
   // ── Live optimize effect ──────────────────────────────────────
@@ -302,8 +327,8 @@ export default function App() {
   }
 
   const lineupRoutineIds = new Set(lineup.map(e => e.routineId).filter(Boolean));
-  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'import', 'reset'];
-  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', import: 'Import', reset: 'Reset' };
+  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'staff', 'import', 'reset'];
+  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', staff: 'Staff', import: 'Import', reset: 'Reset' };
 
   return (
     <div className="app">
@@ -330,6 +355,12 @@ export default function App() {
             {liveOptimize && <span className="live-pulse" />}
           </button>
           <button className="btn-generate" onClick={handleGenerate}>Optimize Lineup</button>
+          <div className="user-menu">
+            <span className={`save-status ${saveStatus}`} title={saveStatus === 'error' ? 'Could not save online — check your connection. Your work is still kept in this browser.' : ''}>
+              {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'error' ? 'Not saved!' : 'Saved'}
+            </span>
+            <button className="btn-sm" onClick={onSignOut} title={profile?.email}>Sign out</button>
+          </div>
         </div>
       </header>
 
@@ -377,7 +408,12 @@ export default function App() {
           <CostumesPage
             routines={routines} lineup={lineup} showName={settings.showName}
             data={costumeData} setData={setCostumeData} showToast={showToast}
+            sharedCostumes={sharedCostumes} profile={profile}
           />
+        )}
+
+        {activeTab === 'staff' && (
+          <StaffPanel classes={buildClasses(routines)} showToast={showToast} />
         )}
 
         {activeTab === 'import' && (
@@ -461,4 +497,43 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/**
+ * Save each piece of owner data to Firestore ~1s after it stops changing.
+ * Returns 'saved' | 'saving' | 'error' for the header indicator.
+ */
+function useCloudSaves({ routines, lineup, settings, costumeData }) {
+  const [pending, setPending] = useState({});
+  const [failed, setFailed] = useState(false);
+  const report = { setPending, setFailed };
+  useCloudSave('routines', routines, report);
+  useCloudSave('lineup', lineup, report);
+  useCloudSave('settings', settings, report);
+  useCloudSave('costumeData', costumeData, report);
+
+  // Warn before closing the tab with unsaved changes
+  const anyPending = Object.values(pending).some(Boolean);
+  useEffect(() => {
+    if (!anyPending) return undefined;
+    const h = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [anyPending]);
+
+  if (failed) return 'error';
+  return anyPending ? 'saving' : 'saved';
+}
+
+function useCloudSave(name, value, { setPending, setFailed }) {
+  const timer = useRef(null);
+  useEffect(() => {
+    setPending(p => (p[name] ? p : { ...p, [name]: true }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      saveAdminDoc(name, value)
+        .then(() => { setFailed(false); setPending(p => ({ ...p, [name]: false })); })
+        .catch(err => { console.error('Save failed', name, err); setFailed(true); });
+    }, 1000);
+  }, [name, value, setPending, setFailed]);
 }

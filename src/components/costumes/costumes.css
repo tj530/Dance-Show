@@ -165,3 +165,12 @@
 .cos-pickup-name { font-weight: 500; min-width: 180px; flex: 1; }
 .cos-by { width: 200px; padding: 5px 8px; }
 .cos-date { font-size: 11px; color: var(--text-muted); width: 80px; text-align: right; }
+
+/* Shared (staff-editable) costume block */
+.cos-shared { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 6px; }
+.cos-shared-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.cos-shared-head h3 { color: var(--text); }
+.cos-shared-card { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.cos-shared-card .staff-card { width: 240px; flex-direction: row; }
+.cos-shared-card .staff-card-photo { width: 90px; aspect-ratio: 3 / 4; flex-shrink: 0; }
+.cos-shared-empty { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; flex-wrap: wrap; }

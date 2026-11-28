@@ -1,0 +1,4 @@
+# Netlify build settings (https://app.netlify.com) — connect this GitHub repo and it builds automatically.
+[build]
+  command = "npm run build"
+  publish = "dist"
