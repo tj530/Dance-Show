@@ -14,6 +14,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { detectConflicts, detectSmallGroupAdjacency, detectIdenticalCastGroups } from '../utils/generator';
+import { tightsText } from '../utils/costumeText';
 
 // Human-readable labels for the special locked positions
 const POSITION_LABELS = {
@@ -42,7 +43,7 @@ function DragHandle(props) {
  * Shows conflict badges and lock buttons for routine entries.
  */
 function SortableEntry({
-  entry, routine, conflict, sizeConflict, sameCast, slotNumber,
+  entry, routine, conflict, sizeConflict, sameCast, slotNumber, costume,
   onRemove, onEditIntermission,
   onEditRoutine, onLockPosition,
 }) {
@@ -98,6 +99,14 @@ function SortableEntry({
           {routine.act     && <span className="tag tag-act">Act {routine.act}</span>}
           {routine.kiddie  && <span className="tag tag-kiddie">Kiddie</span>}
         </div>
+        {/* Costume from the Costumes tab, so the lineup doubles as a backstage view */}
+        {costume?.name && (
+          <div className="entry-costume" title={costume.vendor ? `Vendor: ${costume.vendor}` : ''}>
+            <span className="entry-costume-name">👗 {costume.name}</span>
+            {tightsText(costume) && <span className="tag tag-muted">{tightsText(costume)}</span>}
+            {costume.sharedAccessories?.map(a => <span key={a} className="tag tag-muted">{a}</span>)}
+          </div>
+        )}
         {routine.students.length > 0 && (
           <div className="entry-students">
             {routine.students.map(s => (
@@ -147,6 +156,7 @@ export default function LineupView({
   onEditRoutine,
   onLockPosition,
   liveOptimize,
+  costumes = {},
 }) {
   // PointerSensor works for both mouse and touch
   const sensors = useSensors(useSensor(PointerSensor));
@@ -317,6 +327,7 @@ export default function LineupView({
                               sizeConflict={sizeConflict}
                               sameCast={sameCast}
                               slotNumber={slotNumbers[entry.id]}
+                              costume={costumes[routine?.title]}
                               onRemove={onRemoveEntry}
                               onEditIntermission={handleRenameIntermission}
                               onEditRoutine={onEditRoutine}

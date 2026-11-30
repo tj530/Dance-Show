@@ -126,6 +126,7 @@ export default function MeasurementsPanel({ routines, data, api, showToast }) {
               <th>Dancer</th>
               {MEASUREMENT_FIELDS.map(f => <th key={f.key}>{f.label}</th>)}
               <th>Notes</th>
+              <th>Measured</th>
             </tr>
           </thead>
           <tbody>
@@ -145,6 +146,7 @@ export default function MeasurementsPanel({ routines, data, api, showToast }) {
                     );
                   })}
                   <td><input value={m.notes || ''} onChange={e => api.setMeasurements(d, { notes: e.target.value })} /></td>
+                  <td className="cos-missing">{m.measuredAt ? new Date(m.measuredAt).toLocaleDateString() : ''}</td>
                 </tr>
               );
             })}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import SettingsPanel from './components/SettingsPanel';
 import RoutineForm from './components/RoutineForm';
 import RoutineList from './components/RoutineList';
@@ -10,8 +10,11 @@ import VisualizationPanel from './components/VisualizationPanel';
 import CostumesPage from './components/costumes/CostumesPage';
 import StaffPanel from './components/staff/StaffPanel';
 import { loadCostumeData, saveCostumeData, defaultCostumeData } from './utils/costumeStorage';
-import { buildClasses } from './utils/costumes';
-import { saveAdminDoc, syncClasses, subscribeCostumes } from './cloud';
+import { buildClasses, mergeSharedCostumes, printHtml } from './utils/costumes';
+import { applyRoster } from './utils/rosterSync';
+import { runSheetDocument } from './utils/runSheet';
+import PrepDashboard from './components/prep/PrepDashboard';
+import { saveAdminDoc, syncClasses, subscribeCostumes, subscribeUsers } from './cloud';
 import './components/staff/staff.css';
 import { generateLineup } from './utils/generator';
 import {
@@ -41,6 +44,14 @@ export default function App({ profile, cloud = {}, onSignOut }) {
   // Costumes added by staff (and by you) — shared, live from Firestore
   const [sharedCostumes, setSharedCostumes] = useState([]);
   useEffect(() => subscribeCostumes(null, setSharedCostumes), []);
+  const costumeView = useMemo(() => mergeSharedCostumes(costumeData, sharedCostumes), [costumeData, sharedCostumes]);
+
+  // Staff profiles, for teacher progress on Show Prep (null until loaded)
+  const [users, setUsers] = useState(null);
+  useEffect(() => subscribeUsers(setUsers), []);
+
+  // Costumes sub-tab lives here so Show Prep flags can jump straight to the right screen
+  const [costumesSub, setCostumesSub] = useState('setup');
 
   const saveStatus = useCloudSaves({ routines, lineup, settings, costumeData });
 
@@ -126,6 +137,25 @@ export default function App({ profile, cloud = {}, onSignOut }) {
     ));
     setEditingRoutine(null);
     showToast('Routine updated');
+  }
+
+  /** Roster sync from a Dance Studio Pro export — updates students in place (see rosterSync.js). */
+  function handleSync(diff, newClassCounts, removeMissing) {
+    const { routines: next, removedIds } = applyRoster(routines, diff, newClassCounts, removeMissing);
+    setRoutines(next);
+    if (removedIds.size) setLineup(prev => prev.filter(e => !removedIds.has(e.routineId)));
+    setCostumeData(d => ({
+      ...d,
+      rosterLog: { syncedAt: new Date().toISOString(), newStudents: diff.newStudents, goneStudents: diff.goneStudents },
+    }));
+    showToast(`Roster synced — ${diff.newStudents.length} new, ${diff.goneStudents.length} no longer enrolled`);
+  }
+
+  /** Jump to a tab (and Costumes sub-tab) — used by Show Prep's "Go fix" buttons. */
+  function goto(tab, sub) {
+    setActiveTab(tab);
+    if (sub) setCostumesSub(sub);
+    window.scrollTo(0, 0);
   }
 
   function handleImport(imported, mode) {
@@ -327,8 +357,8 @@ export default function App({ profile, cloud = {}, onSignOut }) {
   }
 
   const lineupRoutineIds = new Set(lineup.map(e => e.routineId).filter(Boolean));
-  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'staff', 'import', 'reset'];
-  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', staff: 'Staff', import: 'Import', reset: 'Reset' };
+  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'prep', 'staff', 'import', 'reset'];
+  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', prep: 'Show Prep', staff: 'Staff', import: 'Import', reset: 'Reset' };
 
   return (
     <div className="app">
@@ -386,6 +416,8 @@ export default function App({ profile, cloud = {}, onSignOut }) {
               <button className="btn-secondary" onClick={clearLineup}>Clear</button>
               {lineup.length > 0 && <button className="btn-secondary" onClick={exportLineup}>Export Lineup</button>}
               {lineup.length > 0 && <button className="btn-secondary" onClick={exportDancers}>Export Dancers</button>}
+              {lineup.length > 0 && <button className="btn-secondary" onClick={() => printHtml(runSheetDocument({ lineup, routines, costumes: costumeView.costumes, showName: settings.showName }))}
+                title="Show order with costumes, tights, accessories and quick changes">Print Backstage Sheet</button>}
             </div>
             <LineupView
               lineup={lineup} routines={routines} settings={settings}
@@ -393,6 +425,7 @@ export default function App({ profile, cloud = {}, onSignOut }) {
               onRemoveEntry={removeEntry} onRenameIntermission={renameIntermission}
               onEditRoutine={setEditingRoutine} onLockPosition={handleLockPosition}
               liveOptimize={liveOptimize}
+              costumes={costumeView.costumes}
             />
           </div>
         )}
@@ -409,7 +442,13 @@ export default function App({ profile, cloud = {}, onSignOut }) {
             routines={routines} lineup={lineup} showName={settings.showName}
             data={costumeData} setData={setCostumeData} showToast={showToast}
             sharedCostumes={sharedCostumes} profile={profile}
+            sub={costumesSub} setSub={setCostumesSub}
           />
+        )}
+
+        {activeTab === 'prep' && (
+          <PrepDashboard routines={routines} lineup={lineup} data={costumeView} users={users}
+            staffMode={costumeData.settings.staffMode} onGoto={goto} />
         )}
 
         {activeTab === 'staff' && (
@@ -418,7 +457,7 @@ export default function App({ profile, cloud = {}, onSignOut }) {
 
         {activeTab === 'import' && (
           <div className="import-page">
-            <ImportPanel onImport={handleImport} />
+            <ImportPanel onImport={handleImport} routines={routines} onSync={handleSync} />
           </div>
         )}
 

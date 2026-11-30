@@ -181,6 +181,25 @@ export function bagKey(classKey, dancer) {
   return `${classKey}::${dancer}`;
 }
 
+/**
+ * Combine the owner's private costume data with the shared (staff-editable) costumes.
+ * Name, vendor, tights, photo and accessories come from the shared costume; costs, sizes,
+ * order status etc. stay private. Every costume screen reads this merged view.
+ */
+export function mergeSharedCostumes(ownData, sharedCostumes) {
+  const costumes = { ...ownData.costumes };
+  for (const sh of sharedCostumes || []) {
+    costumes[sh.routineTitle] = {
+      ...(costumes[sh.routineTitle] || {}),
+      name: sh.name, vendor: sh.vendor,
+      tightsNeeded: sh.tightsNeeded, tightsColor: sh.tightsColor, tightsStyle: sh.tightsStyle,
+      sharedId: sh.id, hasPhoto: sh.hasPhoto,
+      sharedAccessories: (sh.accessories || []).map(a => a.name).filter(Boolean),
+    };
+  }
+  return { ...ownData, costumes };
+}
+
 /** Every dancer across all routines, sorted alphabetically. */
 export function allDancers(routines) {
   return [...new Set(routines.flatMap(r => r.students))].sort((a, b) => a.localeCompare(b));

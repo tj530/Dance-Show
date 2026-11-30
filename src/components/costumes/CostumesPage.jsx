@@ -5,7 +5,7 @@ import SizeChartsPanel from './SizeChartsPanel';
 import OrdersPanel from './OrdersPanel';
 import LabelsPanel from './LabelsPanel';
 import PickupPanel from './PickupPanel';
-import { buildClasses, costumeStatus, costumeCost, money, bagKey, downloadText } from '../../utils/costumes';
+import { buildClasses, mergeSharedCostumes, costumeStatus, costumeCost, money, bagKey, downloadText } from '../../utils/costumes';
 import { defaultCostumeData } from '../../utils/costumeStorage';
 import './costumes.css';
 
@@ -23,27 +23,18 @@ const SUBTABS = [
  * print garment-bag labels and check off pickups.
  * All data is kept in `data` (see costumeStorage.js) and saved by App.
  */
-export default function CostumesPage({ routines, lineup, showName, data: ownData, setData, showToast, sharedCostumes = [], profile }) {
-  const [sub, setSub] = useState('setup');
+export default function CostumesPage({ routines, lineup, showName, data: ownData, setData, showToast, sharedCostumes = [], profile, sub: subProp, setSub: setSubProp }) {
+  // The sub-tab can be controlled by App (so Show Prep flags can jump straight to e.g. Measurements)
+  const [subLocal, setSubLocal] = useState('setup');
+  const sub = subProp ?? subLocal;
+  const setSub = setSubProp ?? setSubLocal;
   const classes = useMemo(() => buildClasses(routines), [routines]);
   const staff = ownData.settings.staffMode;
 
   // Costume name, vendor, tights and photo come from the shared (staff-editable) costume;
   // costs, sizes, order status etc. stay in the owner's private data. Panels see them merged.
   const sharedByTitle = useMemo(() => Object.fromEntries(sharedCostumes.map(c => [c.routineTitle, c])), [sharedCostumes]);
-  const data = useMemo(() => {
-    const costumes = { ...ownData.costumes };
-    for (const [title, sh] of Object.entries(sharedByTitle)) {
-      costumes[title] = {
-        ...(costumes[title] || {}),
-        name: sh.name, vendor: sh.vendor,
-        tightsNeeded: sh.tightsNeeded, tightsColor: sh.tightsColor, tightsStyle: sh.tightsStyle,
-        sharedId: sh.id, hasPhoto: sh.hasPhoto,
-        sharedAccessories: (sh.accessories || []).map(a => a.name).filter(Boolean),
-      };
-    }
-    return { ...ownData, costumes };
-  }, [ownData, sharedByTitle]);
+  const data = useMemo(() => mergeSharedCostumes(ownData, sharedCostumes), [ownData, sharedCostumes]);
 
   // ── Mutation helpers (all immutable updates) ──────────────────
   const api = {
@@ -64,12 +55,15 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
       });
     },
     setMeasurements(dancer, patch) {
-      setData(d => ({ ...d, measurements: { ...d.measurements, [dancer]: { ...(d.measurements[dancer] || {}), ...patch } } }));
+      // Remember when sizes were last measured (notes alone don't count), to flag stale measurements
+      const stamp = Object.keys(patch).some(k => k !== 'notes') ? { measuredAt: new Date().toISOString() } : {};
+      setData(d => ({ ...d, measurements: { ...d.measurements, [dancer]: { ...(d.measurements[dancer] || {}), ...patch, ...stamp } } }));
     },
     mergeMeasurements(byDancer) {
       setData(d => {
         const m = { ...d.measurements };
-        Object.entries(byDancer).forEach(([dancer, vals]) => { m[dancer] = { ...(m[dancer] || {}), ...vals }; });
+        const now = new Date().toISOString();
+        Object.entries(byDancer).forEach(([dancer, vals]) => { m[dancer] = { ...(m[dancer] || {}), ...vals, measuredAt: now }; });
         return { ...d, measurements: m };
       });
     },
