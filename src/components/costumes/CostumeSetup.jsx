@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL, slotMap,
+  FIT_TYPES, defaultFitType, diffLabel, formatInches,
 } from '../../utils/costumes';
 import CostumeEditor from '../shared/CostumeEditor';
 import { CostumeCard } from '../staff/StaffApp';
@@ -69,8 +70,15 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
   const set = (k, v) => api.updateCostume(routine.title, { [k]: v });
   const sizes = chart ? chart.rows.map(r => r.size) : [];
 
-  // Every size the chart offers, plus any manual size already typed for a dancer
-  const missingSizes = routine.students.filter(d => !effectiveSize(data, routine.title, d).size).length;
+  const growth = Number(data.settings?.growthAllowance) || 0;
+  const effs = Object.fromEntries(routine.students.map(d => [d, effectiveSize(data, routine.title, d)]));
+  const missingSizes = routine.students.filter(d => !effs[d].size).length;
+  const changed = routine.students.filter(d => effs[d].source !== 'chart' && effs[d].diff).length;
+  const [why, setWhy] = useState(null); // dancer whose sizing explanation is open
+
+  function lockAll() {
+    api.lockSizes(routine, Object.fromEntries(routine.students.map(d => [d, effs[d].rec.size])));
+  }
 
   return (
     <div className="card cos-routine">
@@ -123,8 +131,27 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
         <Field label="Other items for the label" wide>
           <input value={c.accessories || ''} placeholder="anything not listed as an accessory above (shown on the label)" onChange={e => set('accessories', e.target.value)} />
         </Field>
+        {chart && (
+          <Field label="Kind of costume">
+            <select value={c.fitType || defaultFitType(chart)} onChange={e => set('fitType', e.target.value)} title="Decides which measurements pick the size">
+              {Object.entries(FIT_TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+            </select>
+          </Field>
+        )}
+        {chart && chart.fields.includes('girth') && (
+          <Field label="Growth room">
+            <label className="cos-inline-check cos-growth">
+              <input type="checkbox" checked={!c.noGrowth} onChange={e => set('noGrowth', !e.target.checked)} />
+              {growth ? `Add ${formatInches(growth)}" to girth` : 'None set (Size Charts tab)'}
+            </label>
+          </Field>
+        )}
         <Field label="Order status">
-          <select value={c.status || 'not-ordered'} onChange={e => set('status', e.target.value)}>
+          <select value={c.status || 'not-ordered'} onChange={e => {
+            // Ordering freezes every size, so a later measurement update can't silently change an order
+            if (e.target.value === 'ordered') lockAll();
+            set('status', e.target.value);
+          }}>
             <option value="not-ordered">Not ordered</option>
             <option value="ordered">Ordered</option>
           </select>
@@ -155,11 +182,14 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
         <h3>Dancers &amp; sizes</h3>
         <div className="cos-dancer-head-actions">
           {missingSizes > 0 && <span className="cos-warn">{missingSizes} without a size</span>}
+          {changed > 0 && <span className="cos-diff-count" title="Your size differs from the recommended size">{changed} differ from recommended</span>}
+          {chart && <button className="btn-sm" onClick={lockAll} title="Freeze the recommended sizes so later measurement changes don't change them (happens automatically when marked Ordered)">Lock in sizes</button>}
+          {chart && <button className="btn-sm" onClick={() => { if (window.confirm('Clear every chosen and locked size for this costume and go back to the recommendations?')) api.resetSizes(routine); }}>Reset to recommended</button>}
           <button className="btn-sm" onClick={() => api.setAllReceived(routine, true)}>Mark all received</button>
           <button className="btn-sm" onClick={() => api.setAllReceived(routine, false)}>Clear received</button>
         </div>
       </div>
-      {!chart && <p className="field-hint cos-hint">Choose a size chart above to get size suggestions from each dancer's measurements. You can still type sizes by hand.</p>}
+      {!chart && <p className="field-hint cos-hint">Choose a size chart above to get size recommendations from each dancer's measurements. You can still type sizes by hand.</p>}
 
       <div className="cos-table-wrap">
         <table className="cos-table">
@@ -167,39 +197,78 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
             <tr>
               <th>Dancer</th>
               {chart && chart.fields.map(f => <th key={f} className="num">{FIELD_LABEL[f]}</th>)}
-              <th>Suggested</th>
-              <th>Size to order</th>
+              <th>Recommended</th>
+              <th>Your size</th>
+              <th>vs recommended</th>
               <th className="center">Received</th>
             </tr>
           </thead>
           <tbody>
             {routine.students.map(d => {
               const a = data.assignments[routine.title]?.[d] || {};
-              const eff = effectiveSize(data, routine.title, d);
+              const eff = effs[d];
+              const rec = eff.rec;
               const m = data.measurements[d] || {};
+              const cols = (chart ? chart.fields.length : 0) + 5;
               return (
-                <tr key={d} className={a.received ? 'row-done' : ''}>
-                  <td className="cos-dancer">{d}</td>
-                  {chart && chart.fields.map(f => (
-                    <td key={f} className={`num ${eff.rec.drivenBy === f ? 'cos-driver' : ''}`}>{m[f] || <span className="cos-missing">—</span>}</td>
-                  ))}
-                  <td>
-                    {eff.rec.size
-                      ? <span className={`cos-rec ${eff.rec.over ? 'over' : ''}`} title={eff.rec.over ? 'A measurement is bigger than the largest size on this chart' : `Driven by ${FIELD_LABEL[eff.rec.drivenBy]}`}>
-                          {eff.rec.size}{eff.rec.over ? ' ⚠' : ''}
+                <React.Fragment key={d}>
+                  <tr className={a.received ? 'row-done' : ''}>
+                    <td className="cos-dancer">{d}</td>
+                    {chart && chart.fields.map(f => {
+                      const used = rec.perField?.some(p => p.field === f);
+                      return (
+                        <td key={f} className={`num ${rec.drivenBy === f ? 'cos-driver' : ''} ${chart && !used ? 'cos-unused' : ''}`}
+                          title={!used ? "Not used for this kind of costume" : ''}>{m[f] || <span className="cos-missing">—</span>}</td>
+                      );
+                    })}
+                    <td>
+                      {rec.size ? (
+                        <button className={`cos-rec-btn fit-${fitClass(rec)}`} onClick={() => setWhy(why === d ? null : d)} title="Why this size?">
+                          {rec.size}<span className="cos-fit">{fitWord(rec)}</span>
+                        </button>
+                      ) : <span className="cos-missing">{chart ? 'No measurements' : '—'}</span>}
+                    </td>
+                    <td>
+                      <SizePicker sizes={sizes} value={a.size || ''} locked={Boolean(a.accepted)} suggested={rec.size}
+                        onChange={v => api.updateAssignment(routine.title, d, { size: v, accepted: false })} />
+                    </td>
+                    <td>
+                      {eff.source === 'chart' && <span className="cos-missing">Using recommended</span>}
+                      {eff.source && eff.source !== 'chart' && eff.diff !== null && (
+                        <span className={`cos-diff ${eff.diff > 0 ? 'up' : eff.diff < 0 ? 'down' : 'same'}`}
+                          title={eff.source === 'locked' && eff.diff ? 'Locked earlier — the recommendation has changed since (new measurements?)' : ''}>
+                          {eff.diff > 0 ? '▲ ' : eff.diff < 0 ? '▼ ' : '✓ '}{diffLabel(eff.diff)}
+                          {eff.source === 'locked' && eff.diff !== 0 && ' · rec. changed'}
                         </span>
-                      : <span className="cos-missing">{chart ? 'No measurements' : '—'}</span>}
-                    {eff.rec.size && eff.rec.missing?.length > 0 && <span className="cos-missing" title={`Missing: ${eff.rec.missing.map(f => FIELD_LABEL[f]).join(', ')}`}> (partial)</span>}
-                  </td>
-                  <td>
-                    <SizePicker sizes={sizes} value={a.size || ''} suggested={eff.rec.size}
-                      onChange={v => api.updateAssignment(routine.title, d, { size: v })} />
-                  </td>
-                  <td className="center">
-                    <input type="checkbox" className="cos-check" checked={!!a.received}
-                      onChange={e => api.updateAssignment(routine.title, d, { received: e.target.checked })} />
-                  </td>
-                </tr>
+                      )}
+                      {eff.source === 'manual' && eff.diff !== 0 && eff.diff !== null && (
+                        <input className="cos-note-input" placeholder="Why? (optional)" value={a.sizeNote || ''}
+                          onChange={e => api.updateAssignment(routine.title, d, { sizeNote: e.target.value })} />
+                      )}
+                    </td>
+                    <td className="center">
+                      <input type="checkbox" className="cos-check" checked={!!a.received}
+                        onChange={e => api.updateAssignment(routine.title, d, { received: e.target.checked })} />
+                    </td>
+                  </tr>
+                  {why === d && rec.size && (
+                    <tr className="cos-why-row">
+                      <td colSpan={cols}>
+                        <div className="cos-why">
+                          <div className="cos-why-fields">
+                            {rec.perField.map(p => (
+                              <span key={p.field} className={`cos-why-chip ${p.field === rec.drivenBy ? 'driver' : ''}`}>
+                                {FIELD_LABEL[p.field]} {formatInches(p.value)}"{p.used !== p.value ? ` (+growth = ${formatInches(p.used)}")` : ''} → <b>{p.size}{p.over ? '+' : ''}</b>
+                              </span>
+                            ))}
+                          </div>
+                          <p>Recommended <b>{rec.size}</b> because {FIELD_LABEL[rec.drivenBy].toLowerCase()} needs it — the largest size any measurement calls for ({FIT_TYPES[rec.fitType].label.toLowerCase()}; between sizes → size up).</p>
+                          {rec.notes.map((n, i) => <p key={i} className="cos-warn">{n}</p>)}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               );
             })}
           </tbody>
@@ -209,15 +278,27 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
   );
 }
 
+function fitClass(rec) {
+  if (rec.over) return 'over';
+  if (rec.mixed) return 'mixed';
+  if (rec.snug) return 'snug';
+  if (rec.missing?.length) return 'partial';
+  return 'good';
+}
+function fitWord(rec) {
+  return { over: 'over chart', mixed: 'check', snug: 'snug', partial: 'partial', good: 'good fit' }[fitClass(rec)];
+}
+
 /** Dropdown of chart sizes ("Use suggested" by default) or a free-text box when there is no chart. */
-function SizePicker({ sizes, value, suggested, onChange }) {
+function SizePicker({ sizes, value, suggested, locked, onChange }) {
   if (sizes.length === 0) {
     return <input className="cos-size-input" value={value} placeholder="Size" onChange={e => onChange(e.target.value)} />;
   }
   const options = value && !sizes.includes(value) ? [...sizes, value] : sizes;
   return (
-    <select className={`cos-size-select ${value ? 'manual' : ''}`} value={value} onChange={e => onChange(e.target.value)}>
-      <option value="">{suggested ? `Use suggested (${suggested})` : '— choose —'}</option>
+    <select className={`cos-size-select ${value ? (locked ? 'locked' : 'manual') : ''}`} value={value} onChange={e => onChange(e.target.value)}
+      title={locked ? 'Locked in (recommended size when ordered). Pick another size to change it.' : ''}>
+      <option value="">{suggested ? `Use recommended (${suggested})` : '— choose —'}</option>
       {options.map(s => <option key={s} value={s}>{s}</option>)}
     </select>
   );

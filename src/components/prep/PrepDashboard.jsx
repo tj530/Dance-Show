@@ -81,6 +81,45 @@ export default function PrepDashboard({ routines, lineup, data, users, staffMode
         </div>
       </div>
 
+      {/* ── Your sizes vs recommended ── */}
+      <div className="card">
+        <div className="card-header">
+          <h2>Your sizes vs recommended</h2>
+          {prep.sizing.rows.length > 0 && <div className="cos-header-actions">
+            <button className="btn-sm" onClick={() => downloadText('size_choices_vs_recommended.csv', toCSV(
+              ['Dancer', 'Routine', 'Recommended', 'Your size', 'Difference', 'Why', 'Note'],
+              prep.sizing.rows.map(r => [r.dancer, r.routine, r.rec, r.chosen, r.label, r.locked ? 'Locked earlier; recommendation changed' : 'Chosen by you', r.note]),
+            ))}>Export</button>
+          </div>}
+        </div>
+        {prep.sizing.withRec === 0 ? <p className="empty">No recommendations yet — add size charts and measurements.</p> : (
+          <>
+            <div className="prep-size-stats">
+              <div><span className="cos-stat-value">{prep.sizing.following}</span><span className="cos-stat-label">Same as recommended</span></div>
+              <div><span className="cos-stat-value up">▲ {prep.sizing.up}</span><span className="cos-stat-label">Sized up</span></div>
+              <div><span className="cos-stat-value down">▼ {prep.sizing.down}</span><span className="cos-stat-label">Sized down</span></div>
+              <div><span className="cos-stat-value">{prep.sizing.withRec ? Math.round((prep.sizing.following / prep.sizing.withRec) * 100) : 0}%</span><span className="cos-stat-label">Agree with recommended</span></div>
+            </div>
+            {prep.sizing.rows.length > 0 && (
+              <div className="cos-table-wrap prep-size-table">
+                <table className="cos-table">
+                  <thead><tr><th>Dancer</th><th>Routine</th><th>Recommended</th><th>Your size</th><th>Difference</th><th>Note</th></tr></thead>
+                  <tbody>
+                    {prep.sizing.rows.map(r => (
+                      <tr key={`${r.routine}|${r.dancer}`}>
+                        <td>{r.dancer}</td><td>{r.routine}</td><td><b>{r.rec}</b></td><td><b>{r.chosen}</b></td>
+                        <td><span className={`cos-diff ${r.diff > 0 ? 'up' : 'down'}`}>{r.diff > 0 ? '▲' : '▼'} {r.label}</span>{r.locked && <span className="field-hint"> (rec. changed after locking)</span>}</td>
+                        <td className="field-hint">{r.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
       <div className="prep-two">
         {/* ── Tights ── */}
         <div className="card">

@@ -174,3 +174,33 @@
 .cos-shared-card .staff-card { width: 240px; flex-direction: row; }
 .cos-shared-card .staff-card-photo { width: 90px; aspect-ratio: 3 / 4; flex-shrink: 0; }
 .cos-shared-empty { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; flex-wrap: wrap; }
+
+/* Recommended vs chosen sizes */
+.cos-rec-btn { background: none; border: 1px solid var(--fit); color: var(--fit); border-radius: 99px; padding: 2px 10px; font-weight: 800; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; font-family: inherit; font-size: 13px; }
+.cos-rec-btn:hover { background: color-mix(in srgb, var(--fit) 14%, transparent); }
+.cos-fit { font-size: 10px; font-weight: 600; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.3px; }
+.fit-good    { --fit: var(--success); }
+.fit-snug    { --fit: var(--warning); }
+.fit-partial { --fit: var(--accent2); }
+.fit-mixed   { --fit: var(--warning); }
+.fit-over    { --fit: var(--danger); }
+.cos-size-select.locked { border-color: var(--success); color: var(--success); }
+.cos-diff { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cos-diff.up { color: var(--warning); }
+.cos-diff.down { color: var(--accent2); }
+.cos-diff.same { color: var(--success); }
+.cos-diff-count { font-size: 12px; color: var(--warning); }
+.cos-note-input { display: block; margin-top: 4px; padding: 3px 7px !important; font-size: 11px; min-width: 140px; }
+.cos-unused { opacity: 0.4; }
+.cos-why-row td { background: var(--surface2); }
+.cos-why { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; font-size: 12px; color: var(--text-muted); }
+.cos-why-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.cos-why-chip { background: var(--surface3); border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; }
+.cos-why-chip.driver { border-color: var(--accent); color: var(--text); }
+.cos-growth { font-size: 12px !important; padding: 7px 0; }
+.cos-charts-page { display: flex; flex-direction: column; gap: 16px; }
+.cos-rules-list { margin: 0 0 14px 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: 13px; }
+.cos-rules-list b { color: var(--text); }
+.cos-rec-inline { color: var(--fit); border: 1px solid var(--fit); border-radius: 99px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.cos-growth-row .btn-group { align-self: flex-start; }
+.cos-library { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }

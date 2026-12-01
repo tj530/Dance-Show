@@ -1,5 +1,5 @@
 import {
-  buildClasses, allDancers, effectiveSize, costumeCost, bagKey, parseInches, FIELD_LABEL,
+  buildClasses, allDancers, effectiveSize, costumeCost, bagKey, parseInches, FIELD_LABEL, diffLabel,
 } from './costumes';
 import { TIGHTS_COLORS, TIGHTS_STYLES } from './costumeText';
 
@@ -28,7 +28,7 @@ export function computePrep({ routines, lineup, data, users }) {
     for (const d of r.students) {
       const eff = effectiveSize(data, r.title, d);
       const a = data.assignments[r.title]?.[d] || {};
-      pairs.push({ r, d, size: eff.size, rec: eff.rec, received: Boolean(a.received) });
+      pairs.push({ r, d, size: eff.size, rec: eff.rec, source: eff.source, diff: eff.diff, note: a.sizeNote || '', received: Boolean(a.received) });
     }
   }
 
@@ -83,14 +83,14 @@ export function computePrep({ routines, lineup, data, users }) {
     rows: dancers.filter(d => !hasMeasurement(data.measurements[d])).map(d => [d, classOf(d), newSet.has(d) ? 'New in last sync' : '']),
   });
 
-  // Missing a measurement that the dancer's own costume charts need
-  const partial = [];
-  for (const d of measured) {
-    const need = new Set();
-    routines.filter(r => r.students.includes(d)).forEach(r => (chartFor(r)?.fields || []).forEach(f => need.add(f)));
-    const missing = [...need].filter(f => parseInches(data.measurements[d]?.[f]) === null);
-    if (missing.length) partial.push([d, missing.map(f => FIELD_LABEL[f]).join(', '), classOf(d)]);
+  // Missing a measurement that the dancer's costumes need (per costume kind; inseam/height are optional)
+  const partialMap = new Map();
+  for (const p of pairs) {
+    if (!p.rec?.size || !p.rec.missing?.length) continue;
+    if (!partialMap.has(p.d)) partialMap.set(p.d, new Set());
+    p.rec.missing.forEach(f => partialMap.get(p.d).add(f));
   }
+  const partial = [...partialMap.entries()].map(([d, set]) => [d, [...set].map(f => FIELD_LABEL[f]).join(', '), classOf(d)]);
   add({ id: 'partial', severity: 'medium', title: 'Missing a measurement their size chart needs', hint: 'Size suggestions may be too small.',
     goto: ['costumes', 'measurements'], columns: ['Dancer', 'Missing', 'Classes'], rows: partial });
 
@@ -105,6 +105,27 @@ export function computePrep({ routines, lineup, data, users }) {
     id: 'over', severity: 'high', title: 'Bigger than the largest size on the chart', hint: 'Check with the vendor for a larger size.',
     goto: ['costumes', 'setup'], columns: ['Dancer', 'Routine', 'Largest size'],
     rows: pairs.filter(p => p.rec?.over).map(p => [p.d, p.r.title, p.rec.size]),
+  });
+
+  add({
+    id: 'rec-changed', severity: 'medium', title: 'Recommendation changed after sizes were locked',
+    hint: 'New measurements point to a different size than the one locked in — check before it ships.',
+    goto: ['costumes', 'setup'], columns: ['Dancer', 'Routine', 'Locked', 'Now recommended'],
+    rows: pairs.filter(p => p.source === 'locked' && p.diff).map(p => [p.d, p.r.title, p.size, p.rec.size]),
+  });
+
+  add({
+    id: 'mixed', severity: 'medium', title: 'Measurements point to very different sizes',
+    hint: 'Often a measuring mistake — worth re-measuring.',
+    goto: ['costumes', 'measurements'], columns: ['Dancer', 'Routine', 'Sizes by measurement'],
+    rows: pairs.filter(p => p.rec?.mixed).map(p => [p.d, p.r.title, p.rec.perField.map(f => `${FIELD_LABEL[f.field]} ${f.size}`).join(', ')]),
+  });
+
+  add({
+    id: 'snug', severity: 'low', title: 'Snug fit at the recommended size',
+    hint: 'Right at the top of the size — consider one size up for growing dancers.',
+    goto: ['costumes', 'setup'], columns: ['Dancer', 'Routine', 'Recommended', 'Your size'],
+    rows: pairs.filter(p => p.rec?.snug && (p.source === 'chart' || p.diff === 0)).map(p => [p.d, p.r.title, p.rec.size, p.size]),
   });
 
   add({
@@ -256,7 +277,20 @@ export function computePrep({ routines, lineup, data, users }) {
     };
   }).sort((a, b) => (a.uploaded / Math.max(1, a.routines)) - (b.uploaded / Math.max(1, b.routines)));
 
-  return { progress, perClass, flags, tights, accessories, costs, teachers, rosterLog: data.rosterLog || null };
+  // ── Your sizes vs recommended ──────────────────────────────────
+  const comparable = pairs.filter(p => p.rec?.size);
+  const sizing = {
+    withRec: comparable.length,
+    following: comparable.filter(p => p.source === 'chart' || p.diff === 0).length,
+    up: comparable.filter(p => p.diff > 0).length,
+    down: comparable.filter(p => p.diff < 0).length,
+    rows: comparable.filter(p => p.diff).map(p => ({
+      dancer: p.d, routine: p.r.title, rec: p.rec.size, chosen: p.size, diff: p.diff,
+      label: diffLabel(p.diff), note: p.note, locked: p.source === 'locked',
+    })).sort((a, b) => a.routine.localeCompare(b.routine) || a.dancer.localeCompare(b.dancer)),
+  };
+
+  return { progress, perClass, flags, tights, accessories, costs, teachers, sizing, rosterLog: data.rosterLog || null };
 }
 
 function teachersFor(users, classKey) {

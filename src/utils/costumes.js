@@ -83,42 +83,96 @@ export function formatInches(n) {
 }
 
 // ── Size recommendation ─────────────────────────────────────────
+//
+// How vendors say to size (Weissman, Kellé, Layla's, The Line Up, A Wish Come True):
+//  • Use the vendor's own chart for that garment — charts differ between brands.
+//  • One-piece costumes (leotards, unitards, dresses): GIRTH is the key measurement.
+//    A costume that's tight through the girth can't be worn; one that's loose in the
+//    chest can be taken in. So girth always counts, and decides when it's the biggest.
+//  • Tops are sized by chest/bust; bottoms by waist/hips (and inseam for pants).
+//  • Between sizes → size UP.
+//  • Ordering months ahead for growing kids → add 1.5–2" to girth (Weissman).
+// The rule below: for each measurement that matters for this kind of costume, find the
+// smallest size whose upper limit fits; recommend the LARGEST of those.
+
+/** Kinds of costume — decides which measurements count. */
+export const FIT_TYPES = {
+  'one-piece': { label: 'One-piece (leotard, unitard, dress)', fields: ['girth', 'chest', 'waist', 'hips', 'height'] },
+  top:         { label: 'Top only', fields: ['chest'] },
+  bottom:      { label: 'Bottom only (shorts, pants, skirt)', fields: ['waist', 'hips', 'inseam'] },
+  set:         { label: 'Two-piece set, one size', fields: ['chest', 'waist', 'hips', 'girth', 'inseam', 'height'] },
+};
+
+/** Default kind for a chart: one-piece if it lists girth, else a set. */
+export function defaultFitType(chart) {
+  return chart?.fields?.includes('girth') ? 'one-piece' : 'set';
+}
+
+/** Used when measured, but not worth a "missing" warning (shorts/skirts don't need inseam, etc.). */
+const OPTIONAL_FIELDS = new Set(['inseam', 'height']);
+
+/** Within this many inches of a size's upper limit counts as "snug". */
+export const SNUG_INCHES = 0.5;
 
 /**
- * Pick a size from a vendor chart for one dancer.
+ * Recommend a size for one dancer.
+ *   opts.fitType — key of FIT_TYPES (default from the chart)
+ *   opts.growth  — inches added to girth for growing dancers (0 = none)
  *
- * Rule (the standard costume-vendor rule): for each measurement the chart uses,
- * find the smallest size whose upper limit fits the dancer. The recommended size is the
- * LARGEST of those — i.e. the size is driven by the dancer's biggest measurement, and when a
- * measurement falls between sizes we size up.
- *
- * Returns:
- *   { size, drivenBy, over, missing }  or  { size: null, reason } when no recommendation is possible
- *   over    — true if a measurement is bigger than the largest size on the chart
- *   missing — chart fields the dancer has no measurement for
+ * Returns { size, index, drivenBy, over, snug, mixed, missing, perField, notes }
+ *   perField — [{ field, value, used, size, index, over }] what each measurement points to
+ *   over     — a measurement is bigger than the largest size on the chart
+ *   snug     — the deciding measurement is within SNUG_INCHES of the size's limit
+ *   mixed    — measurements point 2+ sizes apart (often a measuring mistake)
+ * or { size: null, reason, missing } when there's nothing to go on.
  */
-export function recommendSize(chart, measurements) {
-  if (!chart || !chart.rows || chart.rows.length === 0) return { size: null, reason: 'No size chart' };
+export function recommendSize(chart, measurements, opts = {}) {
+  if (!chart || !chart.rows || chart.rows.length === 0) return { size: null, reason: 'No size chart', missing: [] };
   const m = measurements || {};
-  const fields = chart.fields || [];
+  const fitType = FIT_TYPES[opts.fitType] ? opts.fitType : defaultFitType(chart);
+  const growth = Number(opts.growth) || 0;
+  const wanted = FIT_TYPES[fitType].fields.filter(f => chart.fields.includes(f));
+  // If the chart has none of the measurements this kind of costume uses, fall back to all of them
+  const fields = wanted.length ? wanted : chart.fields;
   const missing = [];
-  let bestIdx = -1;
-  let drivenBy = null;
-  let over = false;
+  const perField = [];
 
   for (const f of fields) {
-    const v = parseInches(m[f]);
-    if (v === null) { missing.push(f); continue; }
-    let idx = chart.rows.findIndex(row => {
+    const raw = parseInches(m[f]);
+    if (raw === null) { if (!OPTIONAL_FIELDS.has(f)) missing.push(f); continue; }
+    const used = f === 'girth' ? raw + growth : raw;
+    let index = chart.rows.findIndex(row => {
       const r = parseRange(row[f]);
-      return r && v <= r.max;
+      return r && used <= r.max;
     });
-    if (idx === -1) { idx = chart.rows.length - 1; over = true; }
-    if (idx > bestIdx) { bestIdx = idx; drivenBy = f; }
+    let over = false;
+    if (index === -1) { index = chart.rows.length - 1; over = true; }
+    const limit = parseRange(chart.rows[index][f])?.max;
+    perField.push({ field: f, value: raw, used, size: chart.rows[index].size, index, over, limit });
   }
 
-  if (bestIdx === -1) return { size: null, reason: 'No measurements', missing };
-  return { size: chart.rows[bestIdx].size, drivenBy, over, missing };
+  if (perField.length === 0) return { size: null, reason: 'No measurements', missing };
+
+  // Largest size wins; on a tie, girth is named as the reason (it's the key measurement)
+  const best = perField.reduce((a, b) => (b.index > a.index || (b.index === a.index && b.field === 'girth') ? b : a));
+  const minIdx = Math.min(...perField.map(p => p.index));
+  const over = perField.some(p => p.over);
+  const snug = !over && best.limit !== undefined && best.limit - best.used <= SNUG_INCHES && best.index < chart.rows.length - 1;
+  const mixed = best.index - minIdx >= 2;
+
+  const notes = [];
+  if (over) notes.push(`${perField.filter(p => p.over).map(p => FIELD_LABEL[p.field]).join(', ')} is bigger than the largest size — ask the vendor about a larger size.`);
+  if (snug) notes.push(`At the top of ${best.size} for ${FIELD_LABEL[best.field].toLowerCase()} (${formatInches(best.used)}" of ${formatInches(best.limit)}") — consider ${chart.rows[best.index + 1].size} if still growing.`);
+  if (mixed) notes.push('Measurements point to sizes far apart — double-check they were measured correctly.');
+  if (growth && perField.some(p => p.field === 'girth')) notes.push(`Includes ${formatInches(growth)}" growth room on girth.`);
+  if (missing.length) notes.push(`Missing ${missing.map(f => FIELD_LABEL[f].toLowerCase()).join(', ')} — size may be too small.`);
+
+  return { size: best.size, index: best.index, drivenBy: best.field, over, snug, mixed, missing, perField, notes, fitType };
+}
+
+/** Position of a size on a chart (for "sized up 1" comparisons), or -1. */
+export function sizeIndex(chart, size) {
+  return chart ? chart.rows.findIndex(r => r.size === size) : -1;
 }
 
 /**
@@ -218,17 +272,37 @@ export function slotMap(lineup) {
 }
 
 /**
- * The size a dancer will get for a routine: the manual override if set, else the chart's
- * recommendation. Returns { size, source: 'manual'|'chart'|null, rec }.
+ * The size a dancer will get for a routine, and how it compares with the recommendation.
+ * Returns { size, source, rec, diff, chart }
+ *   source — 'manual' (you picked it), 'locked' (recommendation accepted & frozen when ordered),
+ *            'chart' (live recommendation), or null
+ *   diff   — sizes up (+) or down (−) from the current recommendation, null if not comparable
  */
 export function effectiveSize(data, routineKey, dancer) {
   const a = data.assignments[routineKey]?.[dancer];
   const costume = data.costumes[routineKey];
   const chart = costume?.chartId ? data.sizeCharts.find(c => c.id === costume.chartId) : null;
-  const rec = chart ? recommendSize(chart, data.measurements[dancer]) : { size: null, reason: 'No size chart' };
-  if (a?.size) return { size: a.size, source: 'manual', rec };
-  if (rec.size) return { size: rec.size, source: 'chart', rec };
-  return { size: null, source: null, rec };
+  const rec = chart
+    ? recommendSize(chart, data.measurements[dancer], {
+        fitType: costume.fitType,
+        growth: costume.noGrowth ? 0 : data.settings?.growthAllowance,
+      })
+    : { size: null, reason: 'No size chart', missing: [] };
+  const size = a?.size || rec.size || null;
+  const source = a?.size ? (a.accepted ? 'locked' : 'manual') : rec.size ? 'chart' : null;
+  let diff = null;
+  if (a?.size && rec.size && chart) {
+    const i = sizeIndex(chart, a.size);
+    if (i !== -1) diff = i - rec.index;
+  }
+  return { size, source, rec, diff, chart };
+}
+
+/** "Sized up 1", "Sized down 2", "Same" for a diff from effectiveSize. */
+export function diffLabel(diff) {
+  if (diff === null || diff === undefined) return '';
+  if (diff === 0) return 'Same';
+  return `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)}`;
 }
 
 /** Order + receiving status for one routine's costume. */

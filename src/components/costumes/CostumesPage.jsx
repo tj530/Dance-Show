@@ -47,6 +47,24 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
         return { ...d, assignments: { ...d.assignments, [routineKey]: { ...forRoutine, [dancer]: { ...(forRoutine[dancer] || {}), ...patch } } } };
       });
     },
+    /** Freeze sizes: every dancer without a chosen size gets the current recommendation, marked "accepted". */
+    lockSizes(routine, sizes) {
+      setData(d => {
+        const forRoutine = { ...(d.assignments[routine.title] || {}) };
+        Object.entries(sizes).forEach(([dancer, size]) => {
+          if (!forRoutine[dancer]?.size && size) forRoutine[dancer] = { ...(forRoutine[dancer] || {}), size, accepted: true };
+        });
+        return { ...d, assignments: { ...d.assignments, [routine.title]: forRoutine } };
+      });
+    },
+    /** Clear every chosen/locked size so the costume follows the recommendations again. */
+    resetSizes(routine) {
+      setData(d => {
+        const forRoutine = { ...(d.assignments[routine.title] || {}) };
+        Object.keys(forRoutine).forEach(dancer => { forRoutine[dancer] = { ...forRoutine[dancer], size: '', accepted: false, sizeNote: '' }; });
+        return { ...d, assignments: { ...d.assignments, [routine.title]: forRoutine } };
+      });
+    },
     setAllReceived(routine, received) {
       setData(d => {
         const forRoutine = { ...(d.assignments[routine.title] || {}) };

@@ -37,3 +37,8 @@
 .cost-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cost-val { font-weight: 600; text-align: right; }
 .prep-class-table td { padding: 6px 10px; }
+.prep-size-stats { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 12px; }
+.prep-size-stats > div { display: flex; flex-direction: column; }
+.cos-stat-value.up { color: var(--warning); }
+.cos-stat-value.down { color: var(--accent2); }
+.prep-size-table { max-height: 360px; overflow-y: auto; }
