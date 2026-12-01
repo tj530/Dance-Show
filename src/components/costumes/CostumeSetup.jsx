@@ -5,6 +5,8 @@ import {
 } from '../../utils/costumes';
 import CostumeEditor from '../shared/CostumeEditor';
 import { CostumeCard } from '../staff/StaffApp';
+import CostumePhoto from '../shared/CostumePhoto';
+import { tightsText } from '../../utils/costumeText';
 
 /**
  * Costumes & Sizes — pick a class on the left, then for each of its routines enter the
@@ -23,7 +25,8 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
   );
 
   return (
-    <div className="cos-two-col">
+    <div className="cos-two-col cos-setup">
+      <div className="cos-side">
       <div className="card cos-class-list">
         <div className="card-header"><h2>Classes</h2><span className="count-pill">{classes.length}</span></div>
         <input className="search-input" placeholder="Search class or dancer…" value={search} onChange={e => setSearch(e.target.value)} />
@@ -31,6 +34,8 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
           {filtered.map(c => (
             <li key={c.key}>
               <button className={`cos-class-btn ${cls?.key === c.key ? 'active' : ''}`} onClick={() => setSelected(c.key)}>
+                <CostumePhoto costume={sharedByTitle[c.routines[0]?.title]} className="cos-class-thumb" emptyText="" plain />
+                <span className="cos-class-text">
                 <span className="cos-class-name">{c.key}</span>
                 <span className="cos-class-meta">
                   {c.dancers.length} dancers
@@ -38,6 +43,7 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
                     const st = costumeStatus(data, r);
                     return <span key={r.id} className={`cos-dot st-${st.key}`} title={`${r.title}: ${st.label}`} />;
                   })}
+                </span>
                 </span>
               </button>
             </li>
@@ -50,6 +56,29 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
           <span><i className="cos-dot st-partial" />Partly in</span>
           <span><i className="cos-dot st-received" />Received</span>
         </div>
+      </div>
+
+      {/* Stays on screen while you scroll through the dancers, so you can see what you're sizing */}
+      {cls && (
+        <div className="card cos-now">
+          <h3>Now working on</h3>
+          {cls.routines.map(r => {
+            const sh = sharedByTitle[r.title];
+            return (
+              <div key={r.id} className="cos-now-item">
+                <CostumePhoto costume={sh} className="cos-now-photo" emptyText={sh ? 'No photo yet' : 'No costume added yet'} />
+                <div className="cos-now-text">
+                  {cls.routines.length > 1 && <span className="tag tag-style">{r.title}</span>}
+                  <strong>{sh?.name || cls.key}</strong>
+                  {sh && <span className="field-hint">{[sh.vendor, tightsText(sh)].filter(Boolean).join(' · ')}</span>}
+                  {sh?.accessories?.length > 0 && <span className="field-hint">+ {sh.accessories.map(a => a.name).join(', ')}</span>}
+                </div>
+              </div>
+            );
+          })}
+          <p className="field-hint">Click the photo to see it full size.</p>
+        </div>
+      )}
       </div>
 
       <div className="cos-detail">
@@ -83,8 +112,11 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
   return (
     <div className="card cos-routine">
       <div className="cos-routine-head">
-        <div>
+        {/* With several numbers in a class, show each one's photo by its title (the side panel shows them all) */}
+        {multiple && shared?.hasPhoto && <CostumePhoto costume={shared} className="cos-head-photo" />}
+        <div className="cos-head-text">
           <h2>{routine.title}{slot ? <span className="cos-slot">#{slot} in show</span> : null}</h2>
+          {shared?.name && <p className="cos-head-costume">{shared.name}{shared.vendor ? <span className="field-hint"> · {shared.vendor}</span> : null}</p>}
           {multiple && <p className="field-hint">This class performs more than once — all its costumes go in the same garment bag.</p>}
         </div>
         <span className={`cos-status st-${st.key}`}>{st.label}</span>
