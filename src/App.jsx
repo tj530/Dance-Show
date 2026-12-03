@@ -14,6 +14,9 @@ import { buildClasses, mergeSharedCostumes, printHtml } from './utils/costumes';
 import { applyRoster } from './utils/rosterSync';
 import { runSheetDocument } from './utils/runSheet';
 import PrepDashboard from './components/prep/PrepDashboard';
+import SiteHeader from './components/SiteHeader';
+import HomePage from './components/HomePage';
+import { pageInfo, pageFromHash, hrefFor } from './utils/routes';
 import { saveAdminDoc, syncClasses, subscribeCostumes, subscribeUsers } from './cloud';
 import './components/staff/staff.css';
 import { generateLineup } from './utils/generator';
@@ -50,8 +53,6 @@ export default function App({ profile, cloud = {}, onSignOut }) {
   const [users, setUsers] = useState(null);
   useEffect(() => subscribeUsers(setUsers), []);
 
-  // Costumes sub-tab lives here so Show Prep flags can jump straight to the right screen
-  const [costumesSub, setCostumesSub] = useState('setup');
 
   const saveStatus = useCloudSaves({ routines, lineup, settings, costumeData });
 
@@ -61,7 +62,8 @@ export default function App({ profile, cloud = {}, onSignOut }) {
   // UI state
   const [editingRoutine, setEditingRoutine] = useState(null);  // routine open in the edit modal
   const [showAddToLineup, setShowAddToLineup] = useState(false);
-  const [activeTab, setActiveTab]       = useState('routines');
+  // Current page lives in the address bar (#/section/page), so refresh and Back work
+  const [activeTab, setActiveTab]       = useHashPage();
   const [toast, setToast]               = useState('');
 
   // Live optimize — re-runs the optimizer automatically whenever routines or settings change
@@ -151,11 +153,9 @@ export default function App({ profile, cloud = {}, onSignOut }) {
     showToast(`Roster synced — ${diff.newStudents.length} new, ${diff.goneStudents.length} no longer enrolled`);
   }
 
-  /** Jump to a tab (and Costumes sub-tab) — used by Show Prep's "Go fix" buttons. */
+  /** Jump to a page — used by the Costume Overview's "Go fix" buttons. */
   function goto(tab, sub) {
-    setActiveTab(tab);
-    if (sub) setCostumesSub(sub);
-    window.scrollTo(0, 0);
+    setActiveTab(tab === 'costumes' ? (sub || 'setup') : tab);
   }
 
   function handleImport(imported, mode) {
@@ -357,46 +357,40 @@ export default function App({ profile, cloud = {}, onSignOut }) {
   }
 
   const lineupRoutineIds = new Set(lineup.map(e => e.routineId).filter(Boolean));
-  const ALL_TABS = ['routines', 'lineup', 'analytics', 'costumes', 'prep', 'staff', 'import', 'reset'];
-  const TAB_LABELS = { routines: 'Routines', lineup: 'Lineup', analytics: 'Analytics', costumes: 'Costumes', prep: 'Show Prep', staff: 'Staff', import: 'Import', reset: 'Reset' };
 
   return (
     <div className="app">
-      <header className="app-header">
-        <div className="header-left">
-          <div className="logo-mark">DS</div>
-          <h1>{settings.showName}</h1>
-        </div>
-        <nav className="tabs">
-          {ALL_TABS.map(tab => (
-            <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>
-              {TAB_LABELS[tab]}
-              {tab === 'routines' && routines.length > 0 && <span className="badge">{routines.length}</span>}
-              {tab === 'lineup'   && lineup.length   > 0 && <span className="badge">{lineup.filter(e => e.type === 'routine').length}</span>}
+      <SiteHeader
+        page={activeTab} brand={settings.showName} profile={profile} onSignOut={onSignOut} saveStatus={saveStatus}
+        counts={{ routines: routines.length, lineup: lineup.filter(e => e.type === 'routine').length }}
+        showActions={(
+          <>
+            <button
+              className={`btn-live-optimize ${liveOptimize ? 'active' : ''}`}
+              onClick={toggleLiveOptimize}
+              title={liveOptimize ? 'Auto-optimize is on — click to turn off' : 'Turn on auto-optimize'}>
+              {liveOptimize ? 'Auto: On' : 'Auto-Optimize'}
+              {liveOptimize && <span className="live-pulse" />}
             </button>
-          ))}
-        </nav>
-        <div className="header-actions">
-          <button
-            className={`btn-live-optimize ${liveOptimize ? 'active' : ''}`}
-            onClick={toggleLiveOptimize}
-            title={liveOptimize ? 'Auto-optimize is on — click to turn off' : 'Turn on auto-optimize'}>
-            {liveOptimize ? 'Auto: On' : 'Auto-Optimize'}
-            {liveOptimize && <span className="live-pulse" />}
-          </button>
-          <button className="btn-generate" onClick={handleGenerate}>Optimize Lineup</button>
-          <div className="user-menu">
-            <span className={`save-status ${saveStatus}`} title={saveStatus === 'error' ? 'Could not save online — check your connection. Your work is still kept in this browser.' : ''}>
-              {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'error' ? 'Not saved!' : 'Saved'}
-            </span>
-            <button className="btn-sm" onClick={onSignOut} title={profile?.email}>Sign out</button>
-          </div>
-        </div>
-      </header>
+            <button className="btn-generate" onClick={handleGenerate}>Optimize Lineup</button>
+          </>
+        )}
+      />
 
       {toast && <div className="toast">{toast}</div>}
 
       <main className="app-body">
+        {activeTab !== 'home' && (
+          <div className="page-head">
+            <h1>{pageInfo(activeTab).title}</h1>
+            <p>{pageInfo(activeTab).desc}</p>
+          </div>
+        )}
+
+        {activeTab === 'home' && (
+          <HomePage routines={routines} lineup={lineup} data={costumeView} users={users} />
+        )}
+
         {activeTab === 'routines' && (
           <div className="two-col">
             <div className="col-left">
@@ -425,7 +419,6 @@ export default function App({ profile, cloud = {}, onSignOut }) {
               onRemoveEntry={removeEntry} onRenameIntermission={renameIntermission}
               onEditRoutine={setEditingRoutine} onLockPosition={handleLockPosition}
               liveOptimize={liveOptimize}
-              costumes={costumeView.costumes}
             />
           </div>
         )}
@@ -437,17 +430,17 @@ export default function App({ profile, cloud = {}, onSignOut }) {
           />
         )}
 
-        {activeTab === 'costumes' && (
+        {['setup', 'measurements', 'charts', 'orders', 'labels', 'pickup'].includes(activeTab) && (
           <CostumesPage
             routines={routines} lineup={lineup} showName={settings.showName}
             data={costumeData} setData={setCostumeData} showToast={showToast}
             sharedCostumes={sharedCostumes} profile={profile}
-            sub={costumesSub} setSub={setCostumesSub}
+            sub={activeTab}
           />
         )}
 
-        {activeTab === 'prep' && (
-          <PrepDashboard routines={routines} lineup={lineup} data={costumeView} users={users}
+        {activeTab === 'overview' && (
+          <PrepDashboard routines={routines} data={costumeView} users={users}
             staffMode={costumeData.settings.staffMode} onGoto={goto} />
         )}
 
@@ -464,8 +457,6 @@ export default function App({ profile, cloud = {}, onSignOut }) {
         {activeTab === 'reset' && (
           <div className="reset-page">
             <div className="reset-card card">
-              <h2>Reset Data</h2>
-              <p className="reset-desc">Remove data from the app. These actions cannot be undone.</p>
 
               <div className="reset-actions">
                 <div className="reset-row">
@@ -497,7 +488,7 @@ export default function App({ profile, cloud = {}, onSignOut }) {
                     <strong>Clear costume data</strong>
                     <span>Deletes costumes, sizes, measurements, size charts and pickups. Routines are kept.</span>
                   </div>
-                  <button className="btn-danger" disabled={costumeData.settings.staffMode} title={costumeData.settings.staffMode ? 'Switch to Owner view on the Costumes tab first' : ''} onClick={() => {
+                  <button className="btn-danger" disabled={costumeData.settings.staffMode} title={costumeData.settings.staffMode ? 'Switch to Owner view on the Costumes pages first' : ''} onClick={() => {
                     if (window.confirm('Delete ALL costume data (costumes, sizes, measurements, size charts, pickups)? Consider using "Back up" on the Costumes tab first.')) {
                       setCostumeData(d => ({ ...defaultCostumeData(), settings: d.settings })); showToast('Costume data cleared');
                     }
@@ -522,6 +513,13 @@ export default function App({ profile, cloud = {}, onSignOut }) {
         )}
       </main>
 
+      <footer className="site-footer">
+        <div className="site-inner">
+          <span>{settings.showName}</span>
+          <span>Signed in as {profile?.email}</span>
+        </div>
+      </footer>
+
       {/* Edit modal — opens when a routine's Edit button is clicked */}
       {editingRoutine && (
         <EditRoutineModal routine={editingRoutine} numActs={settings.numActs}
@@ -542,6 +540,17 @@ export default function App({ profile, cloud = {}, onSignOut }) {
  * Save each piece of owner data to Firestore ~1s after it stops changing.
  * Returns 'saved' | 'saving' | 'error' for the header indicator.
  */
+function useHashPage() {
+  const [page, setPage] = useState(() => pageFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => { setPage(pageFromHash(window.location.hash)); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const go = id => { window.location.hash = hrefFor(id); };
+  return [page, go];
+}
+
 function useCloudSaves({ routines, lineup, settings, costumeData }) {
   const [pending, setPending] = useState({});
   const [failed, setFailed] = useState(false);

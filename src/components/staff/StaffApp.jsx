@@ -45,14 +45,18 @@ export default function StaffApp({ profile: initialProfile, onSignOut }) {
 
   return (
     <div className="app staff-app">
-      <header className="app-header">
-        <div className="header-left">
-          <div className="logo-mark">DS</div>
-          <h1>Costumes</h1>
-        </div>
-        <div className="header-actions">
-          <span className="staff-name">{profile.name}</span>
-          <button className="btn-secondary" onClick={onSignOut}>Sign out</button>
+      <header className="site-header">
+        <div className="site-top">
+          <div className="site-inner site-top-inner">
+            <span className="brand">
+              <span className="logo-mark">DS</span>
+              <span className="brand-name">Costumes</span>
+            </span>
+            <div className="header-user">
+              <span className="header-email">{profile.name}</span>
+              <button className="btn-secondary btn-signout" onClick={onSignOut}>Sign out</button>
+            </div>
+          </div>
         </div>
       </header>
       {toast && <div className="toast">{toast}</div>}

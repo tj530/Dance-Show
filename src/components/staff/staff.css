@@ -23,7 +23,6 @@
 .staff-tights { font-size: 12px; color: var(--text-muted); }
 .staff-card-body .btn-sm { margin-top: 4px; }
 @media (max-width: 600px) {
-  .staff-app .app-header { padding: 0 12px; }
   .staff-body { padding: 14px; }
 }
 
@@ -58,10 +57,6 @@
 .staff-unassigned { margin-top: 8px; }
 
 /* Header: save status + sign out */
-.user-menu { display: flex; align-items: center; gap: 8px; margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--border); }
-.save-status { font-size: 11px; color: var(--success); white-space: nowrap; }
-.save-status.saving { color: var(--text-muted); }
-.save-status.error { color: var(--danger); font-weight: 700; }
 
 /* Accessories in the costume editor */
 .ce-acc-list { display: flex; flex-direction: column; gap: 6px; }

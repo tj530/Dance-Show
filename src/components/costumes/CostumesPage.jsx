@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import CostumeSetup from './CostumeSetup';
 import MeasurementsPanel from './MeasurementsPanel';
 import SizeChartsPanel from './SizeChartsPanel';
@@ -9,25 +9,15 @@ import { buildClasses, mergeSharedCostumes, costumeStatus, costumeCost, money, b
 import { defaultCostumeData } from '../../utils/costumeStorage';
 import './costumes.css';
 
-const SUBTABS = [
-  ['setup', 'Costumes & Sizes'],
-  ['measurements', 'Measurements'],
-  ['charts', 'Size Charts'],
-  ['orders', 'Orders'],
-  ['labels', 'Labels'],
-  ['pickup', 'Pickup'],
-];
 
 /**
  * Costumes tab — track costume orders, pick sizes from parent measurements,
  * print garment-bag labels and check off pickups.
  * All data is kept in `data` (see costumeStorage.js) and saved by App.
  */
-export default function CostumesPage({ routines, lineup, showName, data: ownData, setData, showToast, sharedCostumes = [], profile, sub: subProp, setSub: setSubProp }) {
-  // The sub-tab can be controlled by App (so Show Prep flags can jump straight to e.g. Measurements)
-  const [subLocal, setSubLocal] = useState('setup');
-  const sub = subProp ?? subLocal;
-  const setSub = setSubProp ?? setSubLocal;
+export default function CostumesPage({ routines, lineup, showName, data: ownData, setData, showToast, sharedCostumes = [], profile, sub: subProp }) {
+  // Which costume page to show — chosen in the site's menu bar
+  const sub = subProp || 'setup';
   const classes = useMemo(() => buildClasses(routines), [routines]);
   const staff = ownData.settings.staffMode;
 
@@ -174,7 +164,7 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
     return (
       <div className="card list-empty">
         <p className="empty-heading">No classes yet</p>
-        <p className="empty-sub">Import your Dance Studio Pro enrollment (Import tab) or add routines first —<br />the costume tracker builds its class and dancer lists from them.</p>
+        <p className="empty-sub">Import your Dance Studio Pro enrollment (Studio → Roster Import) or add routines first —<br />the costume tracker builds its class and dancer lists from them.</p>
       </div>
     );
   }
@@ -195,16 +185,6 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
             {staff ? '🔒 Staff view' : '👁 Owner view'}
           </button>
           {!staff && <button className="btn-link" onClick={setPin}>{data.settings.pin ? 'Change PIN' : 'Set PIN'}</button>}
-        </div>
-      </div>
-
-      <div className="cos-subnav">
-        <div className="btn-group">
-          {SUBTABS.map(([k, label]) => (
-            <button key={k} className={sub === k ? 'active' : ''} onClick={() => setSub(k)}>{label}</button>
-          ))}
-        </div>
-        <div className="cos-subnav-right">
           <button className="btn-sm" onClick={backup}>Back up</button>
           {!staff && <label className="btn-sm cos-file-btn">Restore<input type="file" accept=".json" onChange={restore} hidden /></label>}
         </div>

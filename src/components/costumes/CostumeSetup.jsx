@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL, slotMap,
+  costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL,
   FIT_TYPES, defaultFitType, diffLabel, formatInches,
 } from '../../utils/costumes';
 import CostumeEditor from '../shared/CostumeEditor';
@@ -13,11 +13,10 @@ import { tightsText } from '../../utils/costumeText';
  * costume details and confirm every dancer's size. Sizes are suggested from the dancer's
  * measurements and the costume's vendor size chart; any size can be overridden by hand.
  */
-export default function CostumeSetup({ classes, lineup, data, api, staff, sharedByTitle, profile }) {
+export default function CostumeSetup({ classes, data, api, staff, sharedByTitle, profile }) {
   const [selected, setSelected] = useState(classes[0]?.key);
   const [search, setSearch] = useState('');
   const cls = classes.find(c => c.key === selected) || classes[0];
-  const slots = slotMap(lineup);
 
   const filtered = classes.filter(c =>
     c.key.toLowerCase().includes(search.toLowerCase()) ||
@@ -83,7 +82,7 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
 
       <div className="cos-detail">
         {cls && cls.routines.map(r => (
-          <RoutineCostume key={r.id} routine={r} classKey={cls.key} slot={slots[r.id]} data={data} api={api} staff={staff}
+          <RoutineCostume key={r.id} routine={r} classKey={cls.key} data={data} api={api} staff={staff}
             multiple={cls.routines.length > 1} shared={sharedByTitle[r.title]} profile={profile} />
         ))}
       </div>
@@ -91,7 +90,7 @@ export default function CostumeSetup({ classes, lineup, data, api, staff, shared
   );
 }
 
-function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, shared, profile }) {
+function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared, profile }) {
   const [editingShared, setEditingShared] = useState(false);
   const c = data.costumes[routine.title] || {};
   const chart = c.chartId ? data.sizeCharts.find(x => x.id === c.chartId) : null;
@@ -115,7 +114,7 @@ function RoutineCostume({ routine, classKey, slot, data, api, staff, multiple, s
         {/* With several numbers in a class, show each one's photo by its title (the side panel shows them all) */}
         {multiple && shared?.hasPhoto && <CostumePhoto costume={shared} className="cos-head-photo" />}
         <div className="cos-head-text">
-          <h2>{routine.title}{slot ? <span className="cos-slot">#{slot} in show</span> : null}</h2>
+          <h2>{routine.title}</h2>
           {shared?.name && <p className="cos-head-costume">{shared.name}{shared.vendor ? <span className="field-hint"> · {shared.vendor}</span> : null}</p>}
           {multiple && <p className="field-hint">This class performs more than once — all its costumes go in the same garment bag.</p>}
         </div>

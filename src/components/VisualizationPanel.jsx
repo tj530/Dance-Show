@@ -2,14 +2,14 @@ import React, { useState, useMemo } from 'react';
 import { scoreLineup, detectConflicts } from '../utils/generator';
 
 // ── Palette ──────────────────────────────────────────────────────────────────
-const ACCENT   = '#c084fc';
-const ACCENT2  = '#818cf8';
-const DANGER   = '#f87171';
-const SUCCESS  = '#4ade80';
-const WARNING  = '#fbbf24';
-const SURFACE2 = '#22222f';
-const BORDER   = '#2e2e40';
-const MUTED    = '#94a3b8';
+const ACCENT   = '#7c3aed';
+const ACCENT2  = '#4f46e5';
+const DANGER   = '#dc2626';
+const SUCCESS  = '#059669';
+const WARNING  = '#d97706';
+const SURFACE2 = '#eef0f4';
+const BORDER   = '#dfe3ea';
+const MUTED    = '#5b6475';
 
 // ── 1. Score Chart ────────────────────────────────────────────────────────────
 function ScoreChart({ scoreLog }) {
@@ -360,7 +360,7 @@ function RoutineNetwork({ lineup, routines, settings }) {
             <g key={r.id}>
               <circle cx={x} cy={y} r={NODE_R}
                 fill={fill} opacity="0.85"
-                stroke={isConflict ? '#fca5a5' : '#e9d5ff'} strokeWidth="1.5" />
+                stroke={isConflict ? '#fecaca' : '#ddd6fe'} strokeWidth="1.5" />
               <text x={x} y={y + 4} fill="white"
                 fontSize={NODE_R > 14 ? "11" : "9"} textAnchor="middle" fontWeight="700">
                 {i + 1}
@@ -401,8 +401,6 @@ export default function VisualizationPanel({ lineup, routines, settings, scoreLo
 
   return (
     <div className="viz-panel card">
-      <h2>Analytics</h2>
-
       <div className="viz-tabs">
         {TABS.map(t => (
           <button key={t.id}

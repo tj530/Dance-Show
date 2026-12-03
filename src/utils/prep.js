@@ -14,7 +14,7 @@ const hasMeasurement = m => Object.keys(FIELD_LABEL).some(f => parseInches(m?.[f
  *   data   — costume data merged with shared costumes (mergeSharedCostumes)
  *   users  — staff profiles (for per-teacher progress / unassigned classes), or null if unknown
  */
-export function computePrep({ routines, lineup, data, users }) {
+export function computePrep({ routines, data, users }) {
   const classes = buildClasses(routines);
   const dancers = allDancers(routines);
   const chartFor = r => {
@@ -200,11 +200,6 @@ export function computePrep({ routines, lineup, data, users }) {
       goto: ['staff'], columns: ['Class', 'Routines'],
       rows: classes.filter(c => !assigned.has(c.key)).map(c => [c.key, c.routines.length]) });
   }
-
-  const inLineup = new Set(lineup.map(e => e.routineId).filter(Boolean));
-  add({ id: 'not-in-lineup', severity: 'low', title: 'Routine not in the show lineup', hint: 'Add it to the lineup or re-optimize.',
-    goto: ['lineup'], columns: ['Routine', 'Dancers'],
-    rows: routines.filter(r => !inLineup.has(r.id)).map(r => [r.title, r.students.length]) });
 
   const order = { high: 0, medium: 1, low: 2 };
   flags.sort((a, b) => order[a.severity] - order[b.severity]);

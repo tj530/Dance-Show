@@ -10,7 +10,7 @@
 .cos-stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
 .cos-stat.accent { border-color: var(--accent); background: var(--accent-dim); }
 .cos-stat.accent .cos-stat-value { color: var(--accent); }
-.cos-staff { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; }
+.cos-staff { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .btn-staff {
   background: var(--surface2); border: 1px solid var(--border); color: var(--text);
   padding: 7px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; cursor: pointer;
@@ -78,7 +78,7 @@
 .cos-total { font-size: 15px; font-weight: 700; color: var(--accent); padding: 6px 0; }
 
 .cos-dancer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.cos-dancer-head-actions { display: flex; gap: 6px; align-items: center; }
+.cos-dancer-head-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
 /* Tables */
 .cos-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 10px; }
@@ -211,7 +211,7 @@
 .costume-photo.empty { cursor: default; display: flex; align-items: center; justify-content: center; color: var(--text-faint); font-size: 12px; text-align: center; border-style: dashed; }
 .costume-photo-loading { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, var(--surface2), var(--surface3), var(--surface2)); }
 
-.cos-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; }
+.cos-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 124px; max-height: calc(100vh - 140px); overflow-y: auto; }
 @media (max-width: 860px) { .cos-side { position: static; max-height: none; } }
 .cos-class-list ul { max-height: 34vh; }
 .cos-class-btn { flex-direction: row; align-items: center; gap: 10px; }

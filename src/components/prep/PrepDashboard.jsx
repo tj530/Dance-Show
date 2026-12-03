@@ -4,12 +4,12 @@ import { money, downloadText, toCSV } from '../../utils/costumes';
 import './prep.css';
 
 /**
- * Show Prep — one place to see what still needs doing before the show:
+ * Costume Overview — one place to see what still needs doing before the show:
  * progress at every stage, flags with the names that need attention, tights and accessory
  * totals for ordering, teacher progress, and (owner view only) costs.
  */
-export default function PrepDashboard({ routines, lineup, data, users, staffMode, onGoto }) {
-  const prep = useMemo(() => computePrep({ routines, lineup, data, users }), [routines, lineup, data, users]);
+export default function PrepDashboard({ routines, data, users, staffMode, onGoto }) {
+  const prep = useMemo(() => computePrep({ routines, data, users }), [routines, data, users]);
   const [open, setOpen] = useState(() => new Set());
   const toggle = id => setOpen(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -28,7 +28,7 @@ export default function PrepDashboard({ routines, lineup, data, users, staffMode
       {/* ── Progress ── */}
       <div className="card">
         <div className="card-header">
-          <h2>Show prep progress</h2>
+          <h2>Costume progress</h2>
           {prep.rosterLog?.syncedAt && <span className="field-hint">Roster last synced from Dance Studio Pro {new Date(prep.rosterLog.syncedAt).toLocaleDateString()}</span>}
         </div>
         <div className="prep-progress">
@@ -159,7 +159,7 @@ export default function PrepDashboard({ routines, lineup, data, users, staffMode
         {/* ── Teachers ── */}
         <div className="card">
           <h2>Teacher progress</h2>
-          {!users ? <p className="empty">Loading…</p> : prep.teachers.length === 0 ? <p className="empty">No staff yet — add them on the Staff tab.</p> : (
+          {!users ? <p className="empty">Loading…</p> : prep.teachers.length === 0 ? <p className="empty">No staff yet — add them under Studio → Staff Logins.</p> : (
             <table className="cos-table">
               <thead><tr><th>Teacher</th><th className="num">Classes</th><th>Costumes added</th><th className="num">Photos</th></tr></thead>
               <tbody>
@@ -178,7 +178,7 @@ export default function PrepDashboard({ routines, lineup, data, users, staffMode
         {/* ── Costs ── */}
         <div className="card">
           <h2>Costs</h2>
-          {staffMode ? <p className="empty">Hidden in Staff view.</p> : prep.costs.total === 0 ? <p className="empty">No costs entered yet (Costumes tab).</p> : (
+          {staffMode ? <p className="empty">Hidden in Staff view.</p> : prep.costs.total === 0 ? <p className="empty">No costs entered yet (Costumes &amp; Sizes).</p> : (
             <>
               <div className="prep-cost-top">
                 <div><span className="cos-stat-value">{money(prep.costs.total)}</span><span className="cos-stat-label">Total</span></div>

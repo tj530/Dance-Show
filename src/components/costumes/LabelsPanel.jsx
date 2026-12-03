@@ -17,7 +17,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
   const [startAt, setStartAt] = useState(1);
   const [onlyReceived, setOnlyReceived] = useState(false);
   const [dancerFilter, setDancerFilter] = useState('');
-  const [opts, setOpts] = useState({ slot: true, size: true, costume: true, show: true, bagCount: true });
+  const [opts, setOpts] = useState({ slot: false, size: true, costume: true, show: true, bagCount: true });
   const [testOutlines, setTestOutlines] = useState(false);
   const t = LABEL_TEMPLATES[template];
   const perSheet = t.cols * t.rows;

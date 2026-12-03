@@ -27,7 +27,7 @@ export default function RosterSyncPreview({ diff, onApply, onCancel }) {
         <span className="sync-pill">{diff.newClasses.length} new class{diff.newClasses.length === 1 ? '' : 'es'}</span>
         <span className="sync-pill muted">{unchanged} unchanged</span>
       </div>
-      <p className="hint">Costumes, sizes, measurements, lineup order and pickups are all kept. New students will be flagged on the Show Prep tab until they're measured.</p>
+      <p className="hint">Costumes, sizes, measurements, lineup order and pickups are all kept. New students will be flagged on Costumes → Overview until they're measured.</p>
 
       {nothing && <p className="success">Everything already matches Dance Studio Pro. Nothing to change.</p>}
 
@@ -88,7 +88,7 @@ export default function RosterSyncPreview({ diff, onApply, onCancel }) {
       {diff.goneStudents.length > 0 && (
         <details className="sync-section">
           <summary>No longer in any class ({diff.goneStudents.length})</summary>
-          <p className="field-hint">{diff.goneStudents.join(', ')} — their measurements are kept; any costume already sized or ordered for them will be flagged on Show Prep.</p>
+          <p className="field-hint">{diff.goneStudents.join(', ')} — their measurements are kept; any costume already sized or ordered for them will be flagged on Costumes → Overview.</p>
         </details>
       )}
 
