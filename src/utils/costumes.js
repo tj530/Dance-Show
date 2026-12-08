@@ -243,9 +243,10 @@ export function bagKey(classKey, dancer) {
 export function bagContents(data, cls, dancer) {
   const routines = cls.routines.filter(r => r.students.includes(dancer));
   const items = routines.map(r => {
-    const c = data.costumes[r.title] || {};
+    const key = costumeKeyFor(data, r.title, dancer);
+    const c = data.costumes[key] || {};
     const a = data.assignments[r.title]?.[dancer] || {};
-    return { routine: r, costume: c, size: effectiveSize(data, r.title, dancer).size || '', received: Boolean(a.received) };
+    return { routine: r, key, costume: c, size: effectiveSize(data, r.title, dancer).size || '', received: Boolean(a.received) };
   });
   const accessories = [...new Set(items.flatMap(i => [
     ...(i.costume.sharedAccessories || []),
@@ -264,8 +265,10 @@ export function bagContents(data, cls, dancer) {
 export function mergeSharedCostumes(ownData, sharedCostumes) {
   const costumes = { ...ownData.costumes };
   for (const sh of sharedCostumes || []) {
-    costumes[sh.routineTitle] = {
-      ...(costumes[sh.routineTitle] || {}),
+    const key = versionKey(sh.routineTitle, sh.versionId);
+    costumes[key] = {
+      ...(costumes[key] || {}),
+      versionId: sh.versionId || '', versionLabel: sh.versionLabel || '',
       name: sh.name, vendor: sh.vendor,
       tightsNeeded: sh.tightsNeeded, tightsColor: sh.tightsColor, tightsStyle: sh.tightsStyle,
       sharedId: sh.id, hasPhoto: sh.hasPhoto,
@@ -301,7 +304,7 @@ export function slotMap(lineup) {
  */
 export function effectiveSize(data, routineKey, dancer) {
   const a = data.assignments[routineKey]?.[dancer];
-  const costume = data.costumes[routineKey];
+  const costume = data.costumes[costumeKeyFor(data, routineKey, dancer)];
   const chart = costume?.chartId ? data.sizeCharts.find(c => c.id === costume.chartId) : null;
   const rec = chart
     ? recommendSize(chart, data.measurements[dancer], {
@@ -317,6 +320,60 @@ export function effectiveSize(data, routineKey, dancer) {
     if (i !== -1) diff = i - rec.index;
   }
   return { size, source, rec, diff, chart };
+}
+
+// ── Costume versions ────────────────────────────────────────────
+// A number usually has one costume, keyed by its title. When dancers wear different
+// costumes (girls/boys, a soloist…) each extra version is keyed "Title::versionId", and
+// each dancer's choice is stored on their assignment as { version: versionId }.
+// Dancers without a choice wear the first (main) costume.
+
+export function versionKey(routineTitle, versionId) {
+  return versionId ? `${routineTitle}::${versionId}` : routineTitle;
+}
+
+/** Every costume version of a number: the main one first, then any extras. */
+export function costumeVersions(data, routineTitle) {
+  const prefix = `${routineTitle}::`;
+  const extra = Object.keys(data.costumes)
+    .filter(k => k.startsWith(prefix) && (data.costumes[k].sharedId || data.costumes[k].name))
+    .map(k => ({ key: k, versionId: k.slice(prefix.length), costume: data.costumes[k] }))
+    .sort((a, b) => (a.costume.versionLabel || '').localeCompare(b.costume.versionLabel || ''));
+  const main = { key: routineTitle, versionId: '', costume: data.costumes[routineTitle] || {} };
+  return [main, ...extra].map((v, i) => ({ ...v, label: versionName(v.costume, i) }));
+}
+
+export function versionName(costume, index) {
+  return costume?.versionLabel || (index === 0 ? 'Main costume' : `Costume ${index + 1}`);
+}
+
+/** Which costume (key into data.costumes) a dancer wears in a number. */
+export function costumeKeyFor(data, routineTitle, dancer) {
+  const v = data.assignments[routineTitle]?.[dancer]?.version;
+  const key = versionKey(routineTitle, v);
+  return v && data.costumes[key] && (data.costumes[key].sharedId || data.costumes[key].name) ? key : routineTitle;
+}
+
+/** Versions of a number, each with the dancers who wear it. */
+export function costumeGroups(data, routine) {
+  return costumeVersions(data, routine.title).map(v => ({
+    ...v, dancers: routine.students.filter(d => costumeKeyFor(data, routine.title, d) === v.key),
+  }));
+}
+
+/** Best guess at which version a dancer wears from its name ("Girls", "Boys"…) and their gender. */
+export function versionForGender(versions, gender) {
+  if (!gender) return null;
+  const want = gender === 'F' ? /\b(girls?|female|wom[ae]n|ladies|lady)\b/i : /\b(boys?|male|m[ae]n|gents?|guys)\b/i;
+  return versions.find(v => want.test(v.costume.versionLabel || '')) || null;
+}
+
+/** Normalise whatever a roster says ("Female", "girl", "F") to 'F', 'M' or ''. */
+export function normalizeGender(text) {
+  const t = String(text || '').trim().toLowerCase();
+  if (/^(f|female|girl|g|woman|w)$/.test(t)) return 'F';
+  if (/^(m|male|boy|b|man)$/.test(t)) return 'M';
+  return '';
 }
 
 /** How comfortable the recommended size is: over | mixed | snug | partial | good. */
@@ -339,15 +396,26 @@ export function diffLabel(diff) {
 }
 
 /** Order + receiving status for one routine's costume. */
-export function costumeStatus(data, routine) {
-  const c = data.costumes[routine.title];
-  const total = routine.students.length;
-  const received = routine.students.filter(d => data.assignments[routine.title]?.[d]?.received).length;
-  if (!c || !c.name) return { key: 'none', label: 'Not set up', received, total };
+export function costumeStatus(data, routine, dancers = null) {
+  // With several costume versions, look at every version somebody wears
+  const all = costumeGroups(data, routine);
+  const worn = all.filter(g => g.dancers.length > 0);
+  const groups = worn.length ? worn : all.slice(0, 1);
+  const inScope = dancers || routine.students;
+  const total = inScope.length;
+  const received = inScope.filter(d => data.assignments[routine.title]?.[d]?.received).length;
+  const used = dancers ? [data.costumes[costumeKeyFor(data, routine.title, dancers[0])] || {}] : groups.map(g => g.costume);
+  if (used.length === 0 || used.some(c => !c?.name)) return { key: 'none', label: 'Not set up', received, total };
   if (received > 0 && received >= total) return { key: 'received', label: 'Received', received, total };
   if (received > 0) return { key: 'partial', label: `Received ${received}/${total}`, received, total };
-  if (c.status === 'ordered') return { key: 'ordered', label: 'Ordered', received, total };
+  if (used.every(c => c.status === 'ordered')) return { key: 'ordered', label: 'Ordered', received, total };
+  if (used.some(c => c.status === 'ordered')) return { key: 'not-ordered', label: 'Partly ordered', received, total };
   return { key: 'not-ordered', label: 'Not ordered', received, total };
+}
+
+/** Total cost of a routine's costumes across every version. */
+export function routineCost(data, routine) {
+  return costumeGroups(data, routine).reduce((sum, g) => sum + (g.dancers.length ? costumeCost(g.costume, g.dancers.length) : 0), 0);
 }
 
 /** My cost for one routine's costumes: unit × dancers + extra (shipping, fees). */
@@ -406,6 +474,7 @@ export function parseMeasurementCSV(file) {
         const lastCol  = headers[lower.findIndex(h => h.includes('last'))];
         const nameCol  = headers[lower.findIndex(h => (h.includes('name') || h.includes('dancer') || h.includes('student')) && !h.includes('first') && !h.includes('last') && !h.includes('parent'))];
         const notesCol = headers[lower.findIndex(h => h.includes('note'))];
+        const genderCol = headers[lower.findIndex(h => h.includes('gender') || h === 'sex' || h === 'boy/girl')];
         const fieldCols = headers.map(h => [h, matchFieldHeader(h)]).filter(([, f]) => f);
 
         if (!nameCol && !(firstCol && lastCol)) {
@@ -420,7 +489,11 @@ export function parseMeasurementCSV(file) {
           const name = nameCol ? row[nameCol] : `${row[firstCol] || ''} ${row[lastCol] || ''}`;
           const values = {};
           fieldCols.forEach(([h, f]) => { if (String(row[h] || '').trim()) values[f] = String(row[h]).trim(); });
-          return { name: String(name || '').trim(), values, notes: notesCol ? String(row[notesCol] || '').trim() : '' };
+          return {
+            name: String(name || '').trim(), values,
+            notes: notesCol ? String(row[notesCol] || '').trim() : '',
+            gender: genderCol ? normalizeGender(row[genderCol]) : '',
+          };
         }).filter(r => r.name);
         resolve(rows);
       },
@@ -430,8 +503,8 @@ export function parseMeasurementCSV(file) {
 }
 
 export function measurementTemplateCSV() {
-  return `Dancer Name,Girth,Chest,Waist,Hips,Height,Inseam,Notes
-Emma Smith,44,24,22,25,4'2",21,
+  return `Dancer Name,Gender,Girth,Chest,Waist,Hips,Height,Inseam,Notes
+Emma Smith,Girl,44,24,22,25,4'2",21,
 `;
 }
 

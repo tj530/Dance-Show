@@ -141,9 +141,17 @@ function subscribeChunked(coll, field, values, cb) {
   return () => unsubs.forEach(u => u());
 }
 
-/** One costume per routine — the id comes from the routine title. */
-export function costumeIdFor(routineTitle) {
-  return idFor(routineTitle);
+/**
+ * A routine's main costume id comes from its title. Extra versions (when dancers in one
+ * number wear different costumes, e.g. girls and boys) add their version id.
+ */
+export function costumeIdFor(routineTitle, versionId = '') {
+  return idFor(versionId ? `${routineTitle}::${versionId}` : routineTitle);
+}
+
+/** A short random id for a new costume version. */
+export function newVersionId() {
+  return Math.random().toString(36).slice(2, 8);
 }
 
 /**
@@ -153,8 +161,8 @@ export function costumeIdFor(routineTitle) {
  * removedAccessories: [{ id, hasPhoto }] that were deleted, so their photos are cleaned up.
  * (We don't read the doc first: staff aren't allowed to read a costume that doesn't exist yet.)
  */
-export async function saveCostume({ classKey, routineTitle, fields, photo, user, isNew, accessories, removedAccessories = [] }) {
-  const id = costumeIdFor(routineTitle);
+export async function saveCostume({ classKey, routineTitle, versionId = '', versionLabel = '', fields, photo, user, isNew, accessories, removedAccessories = [] }) {
+  const id = costumeIdFor(routineTitle, versionId);
   const ref = doc(db, 'costumes', id);
   const clean = {};
   SHARED_COSTUME_FIELDS.forEach(k => { if (k in fields) clean[k] = fields[k] ?? ''; });
@@ -182,6 +190,7 @@ export async function saveCostume({ classKey, routineTitle, fields, photo, user,
   if (photo) { await setDoc(doc(db, 'costumePhotos', id), { classKey, data: photo }); photoCache.set(id, photo); }
   await setDoc(ref, {
     ...base, ...clean, ...photoPatch, ...accPatch, classKey, routineTitle,
+    versionId, versionLabel: String(versionLabel || '').trim().slice(0, 60),
     updatedBy: user.uid, updatedByName: user.name, updatedAt: serverTimestamp(),
   }, { merge: true });
   if (photo === null) { await deleteDoc(doc(db, 'costumePhotos', id)).catch(() => {}); photoCache.delete(id); }

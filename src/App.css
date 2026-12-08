@@ -348,11 +348,11 @@ select option { background: var(--surface2); }
   white-space: nowrap;
 }
 
-.tag-style    { background: rgba(167,139,250,0.15); color: #c4b5fd; }
-.tag-level    { background: rgba(129,140,248,0.15); color: #a5b4fc; }
-.tag-act      { background: rgba(251,191,36,0.12);  color: #fcd34d; }
-.tag-position { background: rgba(52,211,153,0.12);  color: #6ee7b7; }
-.tag-kiddie   { background: rgba(251,113,133,0.15); color: #fda4af; }
+.tag-style    { background: rgba(167,139,250,0.15); color: #6d28d9; }
+.tag-level    { background: rgba(129,140,248,0.15); color: #4338ca; }
+.tag-act      { background: rgba(251,191,36,0.12);  color: #92400e; }
+.tag-position { background: rgba(52,211,153,0.12);  color: #047857; }
+.tag-kiddie   { background: rgba(251,113,133,0.15); color: #be123c; }
 
 .student-chip {
   background: var(--surface3);
@@ -526,7 +526,7 @@ select option { background: var(--surface2); }
 .same-cast-badge {
   font-size: 11px;
   font-weight: 700;
-  color: #2dd4bf;
+  color: #0f766e;
   background: rgba(45,212,191,0.12);
   padding: 2px 8px;
   border-radius: 99px;

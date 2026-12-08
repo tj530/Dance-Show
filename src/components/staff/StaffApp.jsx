@@ -124,7 +124,12 @@ export function CostumeCard({ costume, showRoutine, onEdit }) {
     <div className="staff-card">
       <div className="staff-card-photo">{photo ? <img src={photo} alt={costume.name} /> : <span>No photo</span>}</div>
       <div className="staff-card-body">
-        {showRoutine && <span className="tag tag-style">{costume.routineTitle}</span>}
+        {(showRoutine || costume.versionLabel) && (
+          <span className="staff-card-tags">
+            {showRoutine && <span className="tag tag-style">{costume.routineTitle}</span>}
+            {costume.versionLabel && <span className="tag tag-version">{costume.versionLabel}</span>}
+          </span>
+        )}
         <strong>{costume.name}</strong>
         <span className="field-hint">{costume.vendor}</span>
         <span className="staff-tights">{tightsText(costume) || '—'}</span>

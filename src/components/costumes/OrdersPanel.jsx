@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  effectiveSize, costumeCost, costumeStatus, money, printHtml, reportDocument,
+  effectiveSize, costumeCost, costumeStatus, money, printHtml, reportDocument, costumeGroups, costumeVersions,
   escapeHtml, downloadText, toCSV,
 } from '../../utils/costumes';
 import { tightsText } from '../../utils/costumeText';
@@ -15,10 +15,13 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
 
   const vendors = useMemo(() => {
     const map = new Map();
-    for (const r of routines) {
-      const c = data.costumes[r.title];
+    // One order line per costume — a number with girls' and boys' costumes gets two
+    for (const r of routines) for (const g of costumeGroups(data, r)) {
+      const c = g.costume;
       if (!c?.name) continue;
-      const st = costumeStatus(data, r);
+      const many = costumeVersions(data, r.title).length > 1;
+      if (many && g.dancers.length === 0) continue;
+      const st = costumeStatus(data, r, many ? g.dancers : null);
       if (statusFilter === 'not-ordered' && st.key !== 'not-ordered') continue;
       const chart = c.chartId ? data.sizeCharts.find(x => x.id === c.chartId) : null;
       const order = chart ? chart.rows.map(x => x.size) : [];
@@ -26,7 +29,7 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
       // Count each size; keep dancer names for the optional roster
       const bySize = new Map();
       const noSize = [];
-      for (const d of r.students) {
+      for (const d of g.dancers) {
         const s = effectiveSize(data, r.title, d).size;
         if (!s) { noSize.push(d); continue; }
         if (!bySize.has(s)) bySize.set(s, []);
@@ -42,12 +45,15 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
 
       const vendor = c.vendor?.trim() || 'No vendor entered';
       if (!map.has(vendor)) map.set(vendor, []);
-      map.get(vendor).push({ routine: r, costume: c, sizes, noSize, status: st, qty: r.students.length, cost: costumeCost(c, r.students.length) });
+      map.get(vendor).push({
+        key: g.key, routine: r, title: many ? `${r.title} (${g.label})` : r.title,
+        costume: c, sizes, noSize, status: st, qty: g.dancers.length, cost: costumeCost(c, g.dancers.length),
+      });
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [routines, data, statusFilter]);
 
-  const notSetUp = routines.filter(r => !data.costumes[r.title]?.name);
+  const notSetUp = routines.filter(r => costumeStatus(data, r).key === 'none');
   const grand = vendors.reduce((s, [, items]) => s + items.reduce((t, i) => t + i.cost, 0), 0);
 
   function print() {
@@ -57,7 +63,7 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
       items.forEach(it => {
         const c = it.costume;
         const details = [c.styleNumber && `Style #${c.styleNumber}`, c.color && `Color: ${c.color}`, c.orderNumber && `Order #${c.orderNumber}`, tightsText(c), c.sharedAccessories?.length && `Accessories: ${c.sharedAccessories.join(', ')}`].filter(Boolean).join(' · ');
-        body.push(`<div class="section"><h3>${escapeHtml(it.routine.title)} — ${escapeHtml(c.name)}</h3>${details ? `<div class="sub">${escapeHtml(details)}</div>` : ''}
+        body.push(`<div class="section"><h3>${escapeHtml(it.title)} — ${escapeHtml(c.name)}</h3>${details ? `<div class="sub">${escapeHtml(details)}</div>` : ''}
           <table><tr><th>Size</th><th class="num">Qty</th>${withNames ? '<th>Dancers</th>' : ''}</tr>
           ${it.sizes.map(s => `<tr><td>${escapeHtml(s.size)}</td><td class="num">${s.dancers.length}</td>${withNames ? `<td>${escapeHtml(s.dancers.join(', '))}</td>` : ''}</tr>`).join('')}
           ${it.noSize.length ? `<tr><td><i>No size yet</i></td><td class="num">${it.noSize.length}</td>${withNames ? `<td>${escapeHtml(it.noSize.join(', '))}</td>` : ''}</tr>` : ''}
@@ -77,7 +83,7 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
     vendors.forEach(([vendor, items]) => items.forEach(it => {
       const all = [...it.sizes, ...(it.noSize.length ? [{ size: '(no size yet)', dancers: it.noSize }] : [])];
       all.forEach(s => rows.push([
-        vendor, it.routine.title, it.costume.name, it.costume.styleNumber || '', it.costume.color || '',
+        vendor, it.title, it.costume.name, it.costume.styleNumber || '', it.costume.color || '',
         s.size, s.dancers.length, s.dancers.join('; '),
         ...(staff ? [] : [Number(it.costume.unitCost) || 0, ((Number(it.costume.unitCost) || 0) * s.dancers.length).toFixed(2)]),
       ]));
@@ -114,9 +120,9 @@ export default function OrdersPanel({ routines, data, staff, showName }) {
           </div>
           <div className="cos-order-grid">
             {items.map(it => (
-              <div key={it.routine.id} className="cos-order-card">
+              <div key={it.key} className="cos-order-card">
                 <div className="cos-order-title">
-                  <strong>{it.routine.title}</strong>
+                  <strong>{it.title}</strong>
                   <span className={`cos-status st-${it.status.key}`}>{it.status.label}</span>
                 </div>
                 <div className="field-hint">{it.costume.name}{it.costume.styleNumber ? ` · #${it.costume.styleNumber}` : ''}{it.costume.color ? ` · ${it.costume.color}` : ''}{tightsText(it.costume) ? ` · ${tightsText(it.costume)}` : ''}</div>

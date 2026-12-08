@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   bagKey, bagContents, effectiveSize, costumeStatus, fitClass, fitWord, diffLabel,
-  MEASUREMENT_FIELDS, FIELD_LABEL,
+  MEASUREMENT_FIELDS, FIELD_LABEL, costumeVersions,
 } from '../../utils/costumes';
 import { tightsText } from '../../utils/costumeText';
 import { hrefFor } from '../../utils/routes';
@@ -73,6 +73,7 @@ const STATUS_TEXT = { missing: 'No measurements', open: 'In progress', ready: 'A
 
 function DancerProfile({ dancer, data, api, sharedByTitle }) {
   const m = data.measurements[dancer.name] || {};
+  const gender = data.dancerInfo?.[dancer.name]?.gender || '';
   const routinesCount = dancer.bags.reduce((n, b) => n + b.contents.items.length, 0);
 
   return (
@@ -86,6 +87,14 @@ function DancerProfile({ dancer, data, api, sharedByTitle }) {
               {' '}{dancer.picked} of {dancer.bags.length} bag{dancer.bags.length === 1 ? '' : 's'} picked up
             </p>
           </div>
+          <label className="dl-gender">
+            Gender
+            <select value={gender} onChange={e => api.setGender(dancer.name, e.target.value)} title="Used to pick girls' or boys' costumes when a number has both">
+              <option value="">—</option>
+              <option value="F">Girl</option>
+              <option value="M">Boy</option>
+            </select>
+          </label>
         </div>
 
         <h3 className="dl-sub">Measurements <span className="field-hint">inches{m.measuredAt ? ` · measured ${new Date(m.measuredAt).toLocaleDateString()}` : ''}</span></h3>
@@ -121,13 +130,14 @@ function DancerProfile({ dancer, data, api, sharedByTitle }) {
               </label>
             </div>
 
-            {b.contents.items.map(({ routine, costume, received }) => {
+            {b.contents.items.map(({ routine, key, costume, received }) => {
               const eff = effectiveSize(data, routine.title, dancer.name);
+              const versions = costumeVersions(data, routine.title);
               const rec = eff.rec;
               const st = costumeStatus(data, routine);
               return (
                 <div key={routine.id} className="dl-item">
-                  <CostumePhoto costume={sharedByTitle[routine.title]} className="dl-photo" emptyText="No photo" />
+                  <CostumePhoto costume={sharedByTitle[key]} className="dl-photo" emptyText="No photo" />
                   <div className="dl-item-body">
                     <div className="dl-item-top">
                       <strong>{costume.name || <span className="cos-missing">No costume added yet</span>}</strong>
@@ -136,6 +146,15 @@ function DancerProfile({ dancer, data, api, sharedByTitle }) {
                     <div className="field-hint">
                       {[routine.title !== b.cls.key ? routine.title : '', costume.vendor, tightsText(costume)].filter(Boolean).join(' · ')}
                     </div>
+                    {versions.length > 1 && (
+                      <label className="dl-version">
+                        Wears
+                        <select value={versions.find(v => v.key === key)?.versionId ?? ''}
+                          onChange={e => api.setVersions(routine.title, { [dancer.name]: e.target.value })}>
+                          {versions.map(v => <option key={v.key} value={v.versionId}>{v.label}{v.costume.name ? ` — ${v.costume.name}` : ''}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <div className="dl-size-row">
                       <span>Size: <b className="dl-size">{eff.size || '—'}</b></span>
                       {rec.size && (

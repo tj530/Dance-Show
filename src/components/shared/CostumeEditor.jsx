@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { saveCostume, deleteCostume, compressImage, getPhoto, costumeIdFor, accessoryPhotoId } from '../../cloud';
+import { saveCostume, deleteCostume, compressImage, getPhoto, costumeIdFor, newVersionId, accessoryPhotoId } from '../../cloud';
 import { TIGHTS_COLORS, TIGHTS_STYLES, friendly } from '../../utils/costumeText';
 
 /**
@@ -8,13 +8,16 @@ import { TIGHTS_COLORS, TIGHTS_STYLES, friendly } from '../../utils/costumeText'
  *
  * classes:   [{ name, routines: [title] }] the user may choose from
  * costume:   existing costume doc when editing, else null
- * fixed:     { classKey, routineTitle } to lock the class (owner's inline editor)
- * takenIds:  Set of costume ids that already exist (a routine has only one costume)
+ * fixed:     { classKey, routineTitle, versionId? } to lock the class (owner's inline editor);
+ *            versionId 'new' adds another costume version to a number that already has one
+ * takenIds:  Set of costume ids that already exist. Adding a costume to a number that already
+ *            has one makes it an extra version (e.g. girls' and boys' costumes).
  */
 export default function CostumeEditor({ classes, costume, fixed, takenIds, user, onDone, compact, prefill }) {
   const editing = Boolean(costume);
   const [classKey, setClassKey] = useState(fixed?.classKey || costume?.classKey || '');
   const [routineTitle, setRoutineTitle] = useState(fixed?.routineTitle || costume?.routineTitle || '');
+  const [versionLabel, setVersionLabel] = useState(costume?.versionLabel || '');
   const [f, setF] = useState({
     name: costume?.name || prefill?.name || '',
     vendor: costume?.vendor || prefill?.vendor || '',
@@ -59,8 +62,12 @@ export default function CostumeEditor({ classes, costume, fixed, takenIds, user,
   const cls = classes.find(c => c.name === classKey);
   const routines = cls?.routines || [];
   // When a class performs once, the routine is the class — pick it automatically
-  const effectiveRoutine = routines.length === 1 ? routines[0] : routineTitle;
+  const effectiveRoutine = fixed?.routineTitle || (routines.length === 1 ? routines[0] : routineTitle);
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
+  // A new costume for a number that already has one becomes an extra version of it
+  const mainTaken = Boolean(effectiveRoutine) && (fixed?.versionId === 'new' || takenIds?.has(costumeIdFor(effectiveRoutine)));
+  const addingVersion = !editing && mainTaken;
+  const isVersion = addingVersion || Boolean(costume?.versionId);
 
   async function pickPhoto(e) {
     const file = e.target.files[0];
@@ -84,6 +91,7 @@ export default function CostumeEditor({ classes, costume, fixed, takenIds, user,
   if (f.tightsNeeded === 'yes' && !f.tightsColor) missing.push('tights color');
   if (f.tightsNeeded === 'yes' && !f.tightsStyle) missing.push('tights style');
   if (accessories.some(a => !a.name.trim())) missing.push('accessory name (or remove the empty accessory)');
+  if (isVersion && !versionLabel.trim()) missing.push('who wears this costume (e.g. Boys)');
 
   async function save() {
     if (missing.length) { setError(`Please fill in: ${missing.join(', ')}.`); return; }
@@ -93,7 +101,8 @@ export default function CostumeEditor({ classes, costume, fixed, takenIds, user,
       const fields = { ...f, name: f.name.trim(), vendor: f.vendor.trim() };
       if (fields.tightsNeeded === 'no') { fields.tightsColor = ''; fields.tightsStyle = ''; }
       // Moving a costume to another class/number = save under the new one, remove the old
-      const newId = costumeIdFor(effectiveRoutine);
+      const versionId = editing ? (costume.versionId || '') : (addingVersion ? newVersionId() : '');
+      const newId = costumeIdFor(effectiveRoutine, versionId);
       const moved = editing && costume.id !== newId;
       const carryPhoto = photo !== undefined ? photo : (moved && existingPhoto ? existingPhoto : undefined);
       // When moving, accessory photos must be re-saved under the new costume
@@ -104,7 +113,7 @@ export default function CostumeEditor({ classes, costume, fixed, takenIds, user,
       const keptIds = new Set(accessories.map(a => a.id));
       const removed = moved ? [] : (costume?.accessories || []).filter(a => !keptIds.has(a.id));
       await saveCostume({
-        classKey, routineTitle: effectiveRoutine, fields, photo: carryPhoto, user,
+        classKey, routineTitle: effectiveRoutine, versionId, versionLabel, fields, photo: carryPhoto, user,
         isNew: !editing || moved, accessories: accOut, removedAccessories: removed,
       });
       if (moved) await deleteCostume(costume.id, costume.accessories);
@@ -154,14 +163,20 @@ export default function CostumeEditor({ classes, costume, fixed, takenIds, user,
               <select value={routineTitle} onChange={e => setRoutineTitle(e.target.value)}>
                 <option value="">— choose —</option>
                 {routines.map(t => {
-                  const taken = takenIds?.has(costumeIdFor(t)) && costume?.routineTitle !== t;
-                  return <option key={t} value={t} disabled={taken}>{t}{taken ? ' (already has a costume)' : ''}</option>;
+                  const taken = !editing && takenIds?.has(costumeIdFor(t));
+                  return <option key={t} value={t}>{t}{taken ? ' (has a costume — this adds another)' : ''}</option>;
                 })}
               </select>
             </div>
           )}
-          {!fixed && routines.length === 1 && !editing && takenIds?.has(costumeIdFor(routines[0])) && (
-            <p className="ce-warn">This class already has a costume — edit that one instead of adding a new one.</p>
+          {addingVersion && (
+            <p className="ce-warn">This number already has a costume. Saving adds <b>another</b> costume for it — use this when some dancers wear something different (e.g. boys, a soloist). To change the existing costume, edit it instead.</p>
+          )}
+          {(isVersion || editing) && (
+            <div className="field-row">
+              <label>Who wears this? <span className="field-hint">{isVersion ? 'required for a second costume' : 'optional — e.g. Girls'}</span></label>
+              <input value={versionLabel} placeholder="e.g. Girls, Boys, Soloist" onChange={e => setVersionLabel(e.target.value)} maxLength={60} />
+            </div>
           )}
 
           <div className="field-row">

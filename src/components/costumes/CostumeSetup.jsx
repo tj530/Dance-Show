@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL, fitClass, fitWord,
-  FIT_TYPES, defaultFitType, diffLabel, formatInches,
+  FIT_TYPES, defaultFitType, diffLabel, formatInches, costumeGroups, costumeVersions, versionForGender,
 } from '../../utils/costumes';
 import CostumeEditor from '../shared/CostumeEditor';
 import { CostumeCard } from '../staff/StaffApp';
@@ -13,7 +13,7 @@ import { tightsText } from '../../utils/costumeText';
  * costume details and confirm every dancer's size. Sizes are suggested from the dancer's
  * measurements and the costume's vendor size chart; any size can be overridden by hand.
  */
-export default function CostumeSetup({ classes, data, api, staff, sharedByTitle, profile }) {
+export default function CostumeSetup({ classes, data, api, staff, sharedByTitle: sharedByKey, profile }) {
   const [selected, setSelected] = useState(classes[0]?.key);
   const [search, setSearch] = useState('');
   const cls = classes.find(c => c.key === selected) || classes[0];
@@ -33,7 +33,7 @@ export default function CostumeSetup({ classes, data, api, staff, sharedByTitle,
           {filtered.map(c => (
             <li key={c.key}>
               <button className={`cos-class-btn ${cls?.key === c.key ? 'active' : ''}`} onClick={() => setSelected(c.key)}>
-                <CostumePhoto costume={sharedByTitle[c.routines[0]?.title]} className="cos-class-thumb" emptyText="" plain />
+                <CostumePhoto costume={sharedByKey[c.routines[0]?.title]} className="cos-class-thumb" emptyText="" plain />
                 <span className="cos-class-text">
                 <span className="cos-class-name">{c.key}</span>
                 <span className="cos-class-meta">
@@ -61,13 +61,18 @@ export default function CostumeSetup({ classes, data, api, staff, sharedByTitle,
       {cls && (
         <div className="card cos-now">
           <h3>Now working on</h3>
-          {cls.routines.map(r => {
-            const sh = sharedByTitle[r.title];
+          {cls.routines.flatMap(r => costumeVersions(data, r.title).map(v => ({ r, v, many: costumeVersions(data, r.title).length > 1 }))).map(({ r, v, many }) => {
+            const sh = sharedByKey[v.key];
             return (
-              <div key={r.id} className="cos-now-item">
+              <div key={v.key} className="cos-now-item">
                 <CostumePhoto costume={sh} className="cos-now-photo" emptyText={sh ? 'No photo yet' : 'No costume added yet'} />
                 <div className="cos-now-text">
-                  {cls.routines.length > 1 && <span className="tag tag-style">{r.title}</span>}
+                  {(cls.routines.length > 1 || many) && (
+                    <span className="staff-card-tags">
+                      {cls.routines.length > 1 && <span className="tag tag-style">{r.title}</span>}
+                      {many && <span className="tag tag-version">{v.label}</span>}
+                    </span>
+                  )}
                   <strong>{sh?.name || cls.key}</strong>
                   {sh && <span className="field-hint">{[sh.vendor, tightsText(sh)].filter(Boolean).join(' · ')}</span>}
                   {sh?.accessories?.length > 0 && <span className="field-hint">+ {sh.accessories.map(a => a.name).join(', ')}</span>}
@@ -83,39 +88,64 @@ export default function CostumeSetup({ classes, data, api, staff, sharedByTitle,
       <div className="cos-detail">
         {cls && cls.routines.map(r => (
           <RoutineCostume key={r.id} routine={r} classKey={cls.key} data={data} api={api} staff={staff}
-            multiple={cls.routines.length > 1} shared={sharedByTitle[r.title]} profile={profile} />
+            multiple={cls.routines.length > 1} sharedByKey={sharedByKey} profile={profile} />
         ))}
       </div>
     </div>
   );
 }
 
-function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared, profile }) {
-  const [editingShared, setEditingShared] = useState(false);
-  const c = data.costumes[routine.title] || {};
+function RoutineCostume({ routine, classKey, data, api, staff, multiple, sharedByKey, profile }) {
+  const groups = costumeGroups(data, routine);
+  const [activeKey, setActiveKey] = useState(routine.title);
+  const group = groups.find(g => g.key === activeKey) || groups[0];
+  const hasVersions = groups.length > 1;
+  const [editing, setEditing] = useState(null); // costume key being edited, or 'new' for another version
+  const [note, setNote] = useState('');
+  const shared = sharedByKey[group.key];
+  const c = data.costumes[group.key] || {};
   const chart = c.chartId ? data.sizeCharts.find(x => x.id === c.chartId) : null;
   const st = costumeStatus(data, routine);
-  const set = (k, v) => api.updateCostume(routine.title, { [k]: v });
+  const groupStatus = hasVersions ? costumeStatus(data, routine, group.dancers) : st;
+  const set = (k, v) => api.updateCostume(group.key, { [k]: v });
   const sizes = chart ? chart.rows.map(r => r.size) : [];
+  // With several costumes, the table lists the dancers wearing the one picked above
+  const dancers = hasVersions ? group.dancers : routine.students;
 
   const growth = Number(data.settings?.growthAllowance) || 0;
-  const effs = Object.fromEntries(routine.students.map(d => [d, effectiveSize(data, routine.title, d)]));
-  const missingSizes = routine.students.filter(d => !effs[d].size).length;
-  const changed = routine.students.filter(d => effs[d].source !== 'chart' && effs[d].diff).length;
+  const effs = Object.fromEntries(dancers.map(d => [d, effectiveSize(data, routine.title, d)]));
+  const missingSizes = dancers.filter(d => !effs[d].size).length;
+  const changed = dancers.filter(d => effs[d].source !== 'chart' && effs[d].diff).length;
   const [why, setWhy] = useState(null); // dancer whose sizing explanation is open
 
   function lockAll() {
-    api.lockSizes(routine, Object.fromEntries(routine.students.map(d => [d, effs[d].rec.size])));
+    api.lockSizes(routine, Object.fromEntries(dancers.map(d => [d, effs[d].rec.size])));
   }
+
+  const genders = data.dancerInfo || {};
+  const genderMatchable = groups.some(g => versionForGender(groups, 'F') === g || versionForGender(groups, 'M') === g);
+  function assignByGender() {
+    const byDancer = {};
+    let unknown = 0;
+    routine.students.forEach(d => {
+      const v = versionForGender(groups, genders[d]?.gender);
+      if (v) byDancer[d] = v.versionId; else unknown++;
+    });
+    api.setVersions(routine.title, byDancer);
+    setNote(`${Object.keys(byDancer).length} dancer${Object.keys(byDancer).length === 1 ? '' : 's'} assigned by gender.${unknown ? ` ${unknown} left as they were — no gender on file, or no costume named for it (set gender on Dancers or Measurements).` : ''}`);
+  }
+
+  const editorUser = { uid: profile?.uid, name: profile?.name || 'Owner' };
 
   return (
     <div className="card cos-routine">
       <div className="cos-routine-head">
         {/* With several numbers in a class, show each one's photo by its title (the side panel shows them all) */}
-        {multiple && shared?.hasPhoto && <CostumePhoto costume={shared} className="cos-head-photo" />}
+        {multiple && sharedByKey[routine.title]?.hasPhoto && <CostumePhoto costume={sharedByKey[routine.title]} className="cos-head-photo" />}
         <div className="cos-head-text">
           <h2>{routine.title}</h2>
-          {shared?.name && <p className="cos-head-costume">{shared.name}{shared.vendor ? <span className="field-hint"> · {shared.vendor}</span> : null}</p>}
+          {!hasVersions && shared?.name && <p className="cos-head-costume">{shared.name}{shared.vendor ? <span className="field-hint"> · {shared.vendor}</span> : null}</p>}
+          {hasVersions && <p className="cos-head-costume">{groups.length} costumes · {groups.map(g => `${g.label} (${g.dancers.length})`).join(' · ')}</p>}
           {multiple && <p className="field-hint">This class performs more than once — all its costumes go in the same garment bag.</p>}
         </div>
         <span className={`cos-status st-${st.key}`}>{st.label}</span>
@@ -123,15 +153,35 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
 
       <div className="cos-shared">
         <div className="cos-shared-head">
-          <h3>Costume <span className="field-hint">— shared with staff</span></h3>
-          {shared && !editingShared && <button className="btn-sm btn-edit" onClick={() => setEditingShared(true)}>Edit</button>}
+          <h3>{hasVersions ? 'Costumes' : 'Costume'} <span className="field-hint">— shared with staff</span></h3>
+          <div className="cos-shared-actions">
+            {hasVersions && genderMatchable && <button className="btn-sm" onClick={assignByGender} title="Put each dancer in the costume named for their gender (e.g. Girls / Boys)">Assign by gender</button>}
+            {shared && editing !== group.key && <button className="btn-sm btn-edit" onClick={() => setEditing(group.key)}>Edit</button>}
+          </div>
         </div>
-        {editingShared ? (
+
+        {hasVersions && (
+          <div className="cos-versions">
+            {groups.map(g => (
+              <button key={g.key} className={`cos-version ${g.key === group.key ? 'active' : ''}`} onClick={() => { setActiveKey(g.key); setEditing(null); setNote(''); }}>
+                <CostumePhoto costume={sharedByKey[g.key]} className="cos-version-thumb" emptyText="" plain />
+                <span><b>{g.label}</b><span className="field-hint">{g.costume.name || 'No costume yet'} · {g.dancers.length} dancer{g.dancers.length === 1 ? '' : 's'}</span></span>
+              </button>
+            ))}
+            <button className="cos-version cos-version-add" onClick={() => setEditing('new')}>+ Add another costume</button>
+          </div>
+        )}
+        {note && <p className="cos-note">{note}</p>}
+
+        {editing === 'new' ? (
+          <CostumeEditor compact classes={[{ name: classKey, routines: [routine.title] }]}
+            fixed={{ classKey, routineTitle: routine.title, versionId: 'new' }} costume={null}
+            user={editorUser} onDone={() => setEditing(null)} />
+        ) : editing === group.key ? (
           <CostumeEditor compact classes={[{ name: classKey, routines: [routine.title] }]}
             fixed={{ classKey, routineTitle: routine.title }} costume={shared || null}
             prefill={shared ? null : { name: c.name, vendor: c.vendor }}
-            user={{ uid: profile?.uid, name: profile?.name || 'Owner' }}
-            onDone={() => setEditingShared(false)} />
+            user={editorUser} onDone={() => setEditing(null)} />
         ) : shared ? (
           <div className="cos-shared-card">
             <CostumeCard costume={shared} />
@@ -140,12 +190,18 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
         ) : (
           <div className="cos-shared-empty">
             <span>{c.name ? <>“{c.name}” — not shared with staff yet.</> : 'No costume added yet — staff assigned to this class can add it, or add it yourself.'}</span>
-            <button className="btn-sm cos-btn-accent" onClick={() => setEditingShared(true)}>{c.name ? 'Add photo & details' : 'Add costume'}</button>
+            <button className="btn-sm cos-btn-accent" onClick={() => setEditing(group.key)}>{c.name ? 'Add photo & details' : 'Add costume'}</button>
           </div>
+        )}
+        {!hasVersions && shared && editing === null && (
+          <button className="btn-link cos-add-version" onClick={() => setEditing('new')}>+ Some dancers wear a different costume (e.g. boys, a soloist)</button>
         )}
       </div>
 
-      <h3 className="cos-h3">Ordering details <span className="field-hint">— only you see these</span></h3>
+      <h3 className="cos-h3">
+        Ordering details{hasVersions ? <> for <b>{group.label}</b></> : null} <span className="field-hint">— only you see these</span>
+        {hasVersions && <span className={`cos-status st-${groupStatus.key}`}>{groupStatus.label}</span>}
+      </h3>
       <div className="cos-form">
         <Field label="Size chart">
           <select value={c.chartId || ''} onChange={e => set('chartId', e.target.value)}>
@@ -201,7 +257,7 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
             <input type="number" min="0" step="0.01" value={c.extraCost ?? ''} placeholder="0.00" onChange={e => set('extraCost', e.target.value)} />
           </Field>
           <Field label="Total cost">
-            <div className="cos-total">{money(costumeCost(c, routine.students.length))}<span className="field-hint"> for {routine.students.length}</span></div>
+            <div className="cos-total">{money(costumeCost(c, dancers.length))}<span className="field-hint"> for {dancers.length}</span></div>
           </Field>
         </>}
         <Field label="Notes" wide>
@@ -210,23 +266,25 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
       </div>
 
       <div className="cos-dancer-head">
-        <h3>Dancers &amp; sizes</h3>
+        <h3>{hasVersions ? <>Dancers wearing <b>{group.label}</b> ({dancers.length})</> : <>Dancers &amp; sizes</>}</h3>
         <div className="cos-dancer-head-actions">
           {missingSizes > 0 && <span className="cos-warn">{missingSizes} without a size</span>}
           {changed > 0 && <span className="cos-diff-count" title="Your size differs from the recommended size">{changed} differ from recommended</span>}
           {chart && <button className="btn-sm" onClick={lockAll} title="Freeze the recommended sizes so later measurement changes don't change them (happens automatically when marked Ordered)">Lock in sizes</button>}
-          {chart && <button className="btn-sm" onClick={() => { if (window.confirm('Clear every chosen and locked size for this costume and go back to the recommendations?')) api.resetSizes(routine); }}>Reset to recommended</button>}
-          <button className="btn-sm" onClick={() => api.setAllReceived(routine, true)}>Mark all received</button>
-          <button className="btn-sm" onClick={() => api.setAllReceived(routine, false)}>Clear received</button>
+          {chart && <button className="btn-sm" onClick={() => { if (window.confirm('Clear every chosen and locked size for this costume and go back to the recommendations?')) api.resetSizes(routine, dancers); }}>Reset to recommended</button>}
+          <button className="btn-sm" onClick={() => api.setAllReceived(routine, true, dancers)}>Mark all received</button>
+          <button className="btn-sm" onClick={() => api.setAllReceived(routine, false, dancers)}>Clear received</button>
         </div>
       </div>
       {!chart && <p className="field-hint cos-hint">Choose a size chart above to get size recommendations from each dancer's measurements. You can still type sizes by hand.</p>}
+      {hasVersions && dancers.length === 0 && <p className="field-hint cos-hint">Nobody wears this costume yet. Pick it in the Costume column for each dancer (on another costume's list), or use Assign by gender.</p>}
 
       <div className="cos-table-wrap">
         <table className="cos-table">
           <thead>
             <tr>
               <th>Dancer</th>
+              {hasVersions && <th>Costume</th>}
               {chart && chart.fields.map(f => <th key={f} className="num">{FIELD_LABEL[f]}</th>)}
               <th>Recommended</th>
               <th>Your size</th>
@@ -235,16 +293,25 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
             </tr>
           </thead>
           <tbody>
-            {routine.students.map(d => {
+            {dancers.map(d => {
               const a = data.assignments[routine.title]?.[d] || {};
               const eff = effs[d];
               const rec = eff.rec;
               const m = data.measurements[d] || {};
-              const cols = (chart ? chart.fields.length : 0) + 5;
+              const cols = (chart ? chart.fields.length : 0) + 5 + (hasVersions ? 1 : 0);
+              const g = genders[d]?.gender;
               return (
                 <React.Fragment key={d}>
                   <tr className={a.received ? 'row-done' : ''}>
-                    <td className="cos-dancer">{d}</td>
+                    <td className="cos-dancer">{d}{g && <span className="cos-gender" title={g === 'F' ? 'Girl' : 'Boy'}>{g}</span>}</td>
+                    {hasVersions && (
+                      <td>
+                        <select className="cos-version-select" value={group.versionId} onChange={e => api.setVersions(routine.title, { [d]: e.target.value })}
+                          title="Which costume this dancer wears">
+                          {groups.map(x => <option key={x.key} value={x.versionId}>{x.label}</option>)}
+                        </select>
+                      </td>
+                    )}
                     {chart && chart.fields.map(f => {
                       const used = rec.perField?.some(p => p.field === f);
                       return (

@@ -1,5 +1,5 @@
 import {
-  buildClasses, allDancers, effectiveSize, costumeCost, bagKey, parseInches, FIELD_LABEL, diffLabel,
+  buildClasses, allDancers, effectiveSize, costumeCost, bagKey, parseInches, FIELD_LABEL, diffLabel, costumeGroups,
 } from './costumes';
 import { TIGHTS_COLORS, TIGHTS_STYLES } from './costumeText';
 
@@ -17,10 +17,14 @@ const hasMeasurement = m => Object.keys(FIELD_LABEL).some(f => parseInches(m?.[f
 export function computePrep({ routines, data, users }) {
   const classes = buildClasses(routines);
   const dancers = allDancers(routines);
-  const chartFor = r => {
-    const id = data.costumes[r.title]?.chartId;
-    return id ? data.sizeCharts.find(c => c.id === id) : null;
-  };
+  // Every costume to source: one per number, or one per version when dancers in a number
+  // wear different costumes (a version nobody wears yet is skipped)
+  const units = routines.flatMap(r => {
+    const groups = costumeGroups(data, r);
+    const many = groups.length > 1;
+    return groups.filter((g, i) => g.dancers.length > 0 || (i === 0 && !many))
+      .map(g => ({ r, key: g.key, c: g.costume, dancers: many ? g.dancers : r.students, title: many ? `${r.title} (${g.label})` : r.title }));
+  });
 
   // ── Per dancer-in-routine facts ────────────────────────────────
   const pairs = []; // one per dancer per routine
@@ -28,7 +32,7 @@ export function computePrep({ routines, data, users }) {
     for (const d of r.students) {
       const eff = effectiveSize(data, r.title, d);
       const a = data.assignments[r.title]?.[d] || {};
-      pairs.push({ r, d, size: eff.size, rec: eff.rec, source: eff.source, diff: eff.diff, note: a.sizeNote || '', received: Boolean(a.received) });
+      pairs.push({ r, d, size: eff.size, rec: eff.rec, source: eff.source, diff: eff.diff, chart: eff.chart, note: a.sizeNote || '', received: Boolean(a.received) });
     }
   }
 
@@ -36,16 +40,17 @@ export function computePrep({ routines, data, users }) {
   const measured = dancers.filter(d => hasMeasurement(data.measurements[d]));
   const bags = classes.flatMap(c => c.dancers.map(d => ({ c, d, key: bagKey(c.key, d) })));
   const pickedUp = bags.filter(b => data.pickups[b.key]?.pickedUp);
-  const uploaded = routines.filter(r => data.costumes[r.title]?.sharedId);
-  const withPhoto = uploaded.filter(r => data.costumes[r.title]?.hasPhoto);
-  const ordered = routines.filter(r => data.costumes[r.title]?.status === 'ordered' || pairs.some(p => p.r === r && p.received));
+  const uploaded = units.filter(u => u.c?.sharedId);
+  const withPhoto = uploaded.filter(u => u.c?.hasPhoto);
+  const isReceived = (u, d) => Boolean(data.assignments[u.r.title]?.[d]?.received);
+  const ordered = units.filter(u => u.c?.status === 'ordered' || u.dancers.some(d => isReceived(u, d)));
 
   const progress = [
     { key: 'measured', label: 'Dancers measured', done: measured.length, total: dancers.length },
-    { key: 'uploaded', label: 'Costumes added', done: uploaded.length, total: routines.length },
-    { key: 'photos',   label: 'Costume photos', done: withPhoto.length, total: routines.length },
+    { key: 'uploaded', label: 'Costumes added', done: uploaded.length, total: units.length },
+    { key: 'photos',   label: 'Costume photos', done: withPhoto.length, total: units.length },
     { key: 'sized',    label: 'Sizes chosen', done: pairs.filter(p => p.size).length, total: pairs.length },
-    { key: 'ordered',  label: 'Costumes ordered', done: ordered.length, total: routines.length },
+    { key: 'ordered',  label: 'Costumes ordered', done: ordered.length, total: units.length },
     { key: 'received', label: 'Costumes received', done: pairs.filter(p => p.received).length, total: pairs.length },
     { key: 'pickedup', label: 'Bags picked up', done: pickedUp.length, total: bags.length },
   ];
@@ -57,12 +62,12 @@ export function computePrep({ routines, data, users }) {
       key: c.key,
       dancers: c.dancers.length,
       measured: c.dancers.filter(d => hasMeasurement(data.measurements[d])).length,
-      uploaded: c.routines.filter(r => data.costumes[r.title]?.sharedId).length,
-      routines: c.routines.length,
+      uploaded: units.filter(u => c.routines.includes(u.r) && u.c?.sharedId).length,
+      routines: units.filter(u => c.routines.includes(u.r)).length,
       sized: cp.filter(p => p.size).length,
       received: cp.filter(p => p.received).length,
       pairs: cp.length,
-      ordered: c.routines.filter(r => ordered.includes(r)).length,
+      ordered: ordered.filter(u => c.routines.includes(u.r)).length,
       pickedUp: cb.filter(b => data.pickups[b.key]?.pickedUp).length,
       bags: cb.length,
     };
@@ -131,43 +136,43 @@ export function computePrep({ routines, data, users }) {
   add({
     id: 'no-size', severity: 'medium', title: 'No size chosen', hint: 'Needs a size before the order goes in.',
     goto: ['costumes', 'setup'], columns: ['Dancer', 'Routine', 'Why'],
-    rows: pairs.filter(p => !p.size).map(p => [p.d, p.r.title, chartFor(p.r) ? 'No measurements' : 'No size chart on the costume']),
+    rows: pairs.filter(p => !p.size).map(p => [p.d, p.r.title, p.chart ? 'No measurements' : 'No size chart on the costume']),
   });
 
   add({
     id: 'no-costume', severity: 'high', title: 'No costume added', hint: 'Waiting on the teacher (or you) to add it.',
     goto: ['costumes', 'setup'], columns: ['Routine', 'Class', 'Teacher'],
-    rows: routines.filter(r => !data.costumes[r.title]?.sharedId).map(r => {
-      const key = classes.find(c => c.routines.includes(r))?.key;
-      return [r.title, key, teachersFor(users, key)];
+    rows: units.filter(u => !u.c?.sharedId).map(u => {
+      const key = classes.find(c => c.routines.includes(u.r))?.key;
+      return [u.title, key, teachersFor(users, key)];
     }),
   });
 
   add({
     id: 'no-photo', severity: 'low', title: 'Costume has no photo', hint: '',
     goto: ['costumes', 'setup'], columns: ['Routine', 'Costume'],
-    rows: uploaded.filter(r => !data.costumes[r.title]?.hasPhoto).map(r => [r.title, data.costumes[r.title].name]),
+    rows: uploaded.filter(u => !u.c.hasPhoto).map(u => [u.title, u.c.name]),
   });
 
   add({
     id: 'no-tights', severity: 'medium', title: 'Tights not filled in', hint: 'Needed to order tights.',
     goto: ['costumes', 'setup'], columns: ['Routine', 'Costume'],
-    rows: uploaded.filter(r => !data.costumes[r.title]?.tightsNeeded).map(r => [r.title, data.costumes[r.title].name]),
+    rows: uploaded.filter(u => !u.c.tightsNeeded).map(u => [u.title, u.c.name]),
   });
 
   add({
     id: 'not-ordered', severity: 'medium', title: 'Costume added but not ordered', hint: '',
     goto: ['costumes', 'orders'], columns: ['Routine', 'Costume', 'Vendor'],
-    rows: uploaded.filter(r => !ordered.includes(r)).map(r => [r.title, data.costumes[r.title].name, data.costumes[r.title].vendor]),
+    rows: uploaded.filter(u => !ordered.includes(u)).map(u => [u.title, u.c.name, u.c.vendor]),
   });
 
   add({
     id: 'waiting', severity: 'medium', title: 'Ordered but not fully received', hint: 'Follow up with the vendor on long waits.',
     goto: ['costumes', 'setup'], columns: ['Routine', 'Received', 'Ordered', 'Days waiting'],
-    rows: ordered.filter(r => pairs.some(p => p.r === r && !p.received)).map(r => {
-      const c = data.costumes[r.title] || {};
-      const got = pairs.filter(p => p.r === r && p.received).length;
-      return [r.title, `${got}/${r.students.length}`, c.orderDate ? new Date(c.orderDate).toLocaleDateString() : '—', c.orderDate ? daysSince(c.orderDate) : '—'];
+    rows: ordered.filter(u => u.dancers.some(d => !isReceived(u, d))).map(u => {
+      const c = u.c || {};
+      const got = u.dancers.filter(d => isReceived(u, d)).length;
+      return [u.title, `${got}/${u.dancers.length}`, c.orderDate ? new Date(c.orderDate).toLocaleDateString() : '—', c.orderDate ? daysSince(c.orderDate) : '—'];
     }).sort((a, b) => (Number(b[3]) || 0) - (Number(a[3]) || 0)),
   });
 
@@ -206,8 +211,8 @@ export function computePrep({ routines, data, users }) {
 
   // ── Tights & accessories ───────────────────────────────────────
   const tightsMap = new Map(); // "tan|footed" → { color, style, pairs, dancers:Set, routines:[] }
-  for (const r of routines) {
-    const c = data.costumes[r.title];
+  for (const u of units) {
+    const c = u.c;
     if (c?.tightsNeeded !== 'yes') continue;
     const k = `${c.tightsColor}|${c.tightsStyle}`;
     if (!tightsMap.has(k)) {
@@ -218,36 +223,36 @@ export function computePrep({ routines, data, users }) {
       });
     }
     const t = tightsMap.get(k);
-    t.pairs += r.students.length;
-    r.students.forEach(d => t.dancers.add(d));
-    t.routines.push(r.title);
+    t.pairs += u.dancers.length;
+    u.dancers.forEach(d => t.dancers.add(d));
+    t.routines.push(u.title);
   }
   const tights = [...tightsMap.values()].sort((a, b) => b.pairs - a.pairs);
 
   const accMap = new Map();
-  for (const r of routines) {
-    for (const name of data.costumes[r.title]?.sharedAccessories || []) {
+  for (const u of units) {
+    for (const name of u.c?.sharedAccessories || []) {
       const k = name.trim().toLowerCase();
       if (!accMap.has(k)) accMap.set(k, { name: name.trim(), qty: 0, routines: [] });
       const a = accMap.get(k);
-      a.qty += r.students.length;
-      a.routines.push(r.title);
+      a.qty += u.dancers.length;
+      a.routines.push(u.title);
     }
   }
   const accessories = [...accMap.values()].sort((a, b) => b.qty - a.qty);
 
   // ── Costs (owner only) ─────────────────────────────────────────
   const byVendor = new Map();
-  const byClass = classes.map(c => ({ key: c.key, cost: c.routines.reduce((s, r) => s + costumeCost(data.costumes[r.title], r.students.length), 0) }));
+  const unitCost = u => costumeCost(u.c, u.dancers.length);
+  const byClass = classes.map(c => ({ key: c.key, cost: units.filter(u => c.routines.includes(u.r)).reduce((s, u) => s + unitCost(u), 0) }));
   const perDancer = new Map();
-  for (const r of routines) {
-    const c = data.costumes[r.title];
-    const cost = costumeCost(c, r.students.length);
+  for (const u of units) {
+    const cost = unitCost(u);
     if (!cost) continue;
-    const v = c?.vendor?.trim() || 'No vendor';
+    const v = u.c?.vendor?.trim() || 'No vendor';
     byVendor.set(v, (byVendor.get(v) || 0) + cost);
-    const each = cost / Math.max(1, r.students.length);
-    r.students.forEach(d => perDancer.set(d, (perDancer.get(d) || 0) + each));
+    const each = cost / Math.max(1, u.dancers.length);
+    u.dancers.forEach(d => perDancer.set(d, (perDancer.get(d) || 0) + each));
   }
   const total = [...byVendor.values()].reduce((a, b) => a + b, 0);
   const dancerCosts = [...perDancer.entries()].sort((a, b) => b[1] - a[1]);
@@ -263,12 +268,13 @@ export function computePrep({ routines, data, users }) {
   const teachers = (users || []).filter(u => u.role === 'staff').map(u => {
     const mine = classes.filter(c => (u.classes || []).includes(c.key));
     const rs = mine.flatMap(c => c.routines);
+    const us = units.filter(x => rs.includes(x.r));
     return {
       name: u.name || u.email,
       classes: mine.length,
-      routines: rs.length,
-      uploaded: rs.filter(r => data.costumes[r.title]?.sharedId).length,
-      photos: rs.filter(r => data.costumes[r.title]?.hasPhoto).length,
+      routines: us.length,
+      uploaded: us.filter(x => x.c?.sharedId).length,
+      photos: us.filter(x => x.c?.hasPhoto).length,
     };
   }).sort((a, b) => (a.uploaded / Math.max(1, a.routines)) - (b.uploaded / Math.max(1, b.routines)));
 

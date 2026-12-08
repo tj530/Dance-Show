@@ -6,7 +6,7 @@ import OrdersPanel from './OrdersPanel';
 import LabelsPanel from './LabelsPanel';
 import PickupPanel from './PickupPanel';
 import DancerLookup from './DancerLookup';
-import { buildClasses, mergeSharedCostumes, costumeStatus, costumeCost, money, bagKey, downloadText } from '../../utils/costumes';
+import { buildClasses, mergeSharedCostumes, costumeStatus, routineCost, versionKey, money, bagKey, downloadText } from '../../utils/costumes';
 import { defaultCostumeData } from '../../utils/costumeStorage';
 import './costumes.css';
 
@@ -24,7 +24,8 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
 
   // Costume name, vendor, tights and photo come from the shared (staff-editable) costume;
   // costs, sizes, order status etc. stay in the owner's private data. Panels see them merged.
-  const sharedByTitle = useMemo(() => Object.fromEntries(sharedCostumes.map(c => [c.routineTitle, c])), [sharedCostumes]);
+  // Keyed like data.costumes: the routine title, or "Title::versionId" for an extra costume version
+  const sharedByTitle = useMemo(() => Object.fromEntries(sharedCostumes.map(c => [versionKey(c.routineTitle, c.versionId), c])), [sharedCostumes]);
   const data = useMemo(() => mergeSharedCostumes(ownData, sharedCostumes), [ownData, sharedCostumes]);
 
   // ── Mutation helpers (all immutable updates) ──────────────────
@@ -49,17 +50,17 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
       });
     },
     /** Clear every chosen/locked size so the costume follows the recommendations again. */
-    resetSizes(routine) {
+    resetSizes(routine, dancers = null) {
       setData(d => {
         const forRoutine = { ...(d.assignments[routine.title] || {}) };
-        Object.keys(forRoutine).forEach(dancer => { forRoutine[dancer] = { ...forRoutine[dancer], size: '', accepted: false, sizeNote: '' }; });
+        Object.keys(forRoutine).filter(x => !dancers || dancers.includes(x)).forEach(dancer => { forRoutine[dancer] = { ...forRoutine[dancer], size: '', accepted: false, sizeNote: '' }; });
         return { ...d, assignments: { ...d.assignments, [routine.title]: forRoutine } };
       });
     },
-    setAllReceived(routine, received) {
+    setAllReceived(routine, received, dancers = null) {
       setData(d => {
         const forRoutine = { ...(d.assignments[routine.title] || {}) };
-        routine.students.forEach(s => { forRoutine[s] = { ...(forRoutine[s] || {}), received }; });
+        (dancers || routine.students).forEach(s => { forRoutine[s] = { ...(forRoutine[s] || {}), received }; });
         return { ...d, assignments: { ...d.assignments, [routine.title]: forRoutine } };
       });
     },
@@ -84,6 +85,28 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
     },
     deleteChart(id) {
       setData(d => ({ ...d, sizeCharts: d.sizeCharts.filter(c => c.id !== id) }));
+    },
+    /** Choose which costume version dancers wear: { dancer: versionId ('' = main) }. Clears sizes picked for another costume. */
+    setVersions(routineTitle, byDancer) {
+      setData(d => {
+        const forRoutine = { ...(d.assignments[routineTitle] || {}) };
+        Object.entries(byDancer).forEach(([dancer, version]) => {
+          const cur = forRoutine[dancer] || {};
+          if ((cur.version || '') === version) return;
+          forRoutine[dancer] = { ...cur, version, size: '', accepted: false, sizeNote: '' };
+        });
+        return { ...d, assignments: { ...d.assignments, [routineTitle]: forRoutine } };
+      });
+    },
+    setGender(dancer, gender) {
+      setData(d => ({ ...d, dancerInfo: { ...(d.dancerInfo || {}), [dancer]: { ...(d.dancerInfo?.[dancer] || {}), gender } } }));
+    },
+    mergeGenders(byDancer) {
+      setData(d => {
+        const info = { ...(d.dancerInfo || {}) };
+        Object.entries(byDancer).forEach(([dancer, gender]) => { if (gender) info[dancer] = { ...(info[dancer] || {}), gender }; });
+        return { ...d, dancerInfo: info };
+      });
     },
     updatePickup(key, patch) {
       setData(d => ({ ...d, pickups: { ...d.pickups, [key]: { ...(d.pickups[key] || {}), ...patch } } }));
@@ -151,7 +174,7 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
       if (st.key !== 'none') setUp++;
       if (['ordered', 'partial', 'received'].includes(st.key)) ordered++;
       if (st.key === 'received') receivedRoutines++;
-      cost += costumeCost(data.costumes[r.title], r.students.length);
+      cost += routineCost(data, r);
     }
     let bags = 0, picked = 0;
     for (const c of classes) for (const d of c.dancers) {

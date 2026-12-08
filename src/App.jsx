@@ -124,11 +124,10 @@ export default function App({ profile, cloud = {}, onSignOut }) {
     const old = routines.find(r => r.id === updated.id);
     if (old && old.title !== updated.title) {
       setCostumeData(d => {
-        const move = obj => {
-          if (!(old.title in obj)) return obj;
-          const { [old.title]: val, ...rest } = obj;
-          return { ...rest, [updated.title]: val };
-        };
+        // Moves the routine's own key and any extra costume versions ("Title::version")
+        const move = obj => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
+          k === old.title ? updated.title : k.startsWith(`${old.title}::`) ? updated.title + k.slice(old.title.length) : k, v,
+        ]));
         return { ...d, costumes: move(d.costumes), assignments: move(d.assignments) };
       });
     }
@@ -410,7 +409,7 @@ export default function App({ profile, cloud = {}, onSignOut }) {
               <button className="btn-secondary" onClick={clearLineup}>Clear</button>
               {lineup.length > 0 && <button className="btn-secondary" onClick={exportLineup}>Export Lineup</button>}
               {lineup.length > 0 && <button className="btn-secondary" onClick={exportDancers}>Export Dancers</button>}
-              {lineup.length > 0 && <button className="btn-secondary" onClick={() => printHtml(runSheetDocument({ lineup, routines, costumes: costumeView.costumes, showName: settings.showName }))}
+              {lineup.length > 0 && <button className="btn-secondary" onClick={() => printHtml(runSheetDocument({ lineup, routines, data: costumeView, showName: settings.showName }))}
                 title="Show order with costumes, tights, accessories and quick changes">Print Backstage Sheet</button>}
             </div>
             <LineupView

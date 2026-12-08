@@ -8,7 +8,7 @@ const newId = () => `chart-${Date.now()}-${Math.random().toString(36).slice(2, 7
  * Size Charts — copy each vendor's sizing table in once, then assign it to costumes.
  * Each cell is a range in inches ("22-23.5") or just the upper limit ("23.5").
  */
-export default function SizeChartsPanel({ data, api, routines, showToast }) {
+export default function SizeChartsPanel({ data, api, showToast }) {
   const [editing, setEditing] = useState(null); // chart being edited (a copy)
 
   function startNew() {
@@ -16,7 +16,7 @@ export default function SizeChartsPanel({ data, api, routines, showToast }) {
   }
 
   function usageCount(chartId) {
-    return routines.filter(r => data.costumes[r.title]?.chartId === chartId).length;
+    return Object.values(data.costumes).filter(c => c?.chartId === chartId).length;
   }
 
   const growth = Number(data.settings?.growthAllowance) || 0;

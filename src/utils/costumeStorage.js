@@ -20,6 +20,7 @@ export function defaultCostumeData() {
     costumes: {},
     assignments: {},
     pickups: {},
+    dancerInfo: {},   // dancer name → { gender: 'F' | 'M' | '' }
     settings: { staffMode: false, pin: '', labelTemplate: '5163' },
   };
 }

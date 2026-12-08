@@ -72,3 +72,5 @@
 .acc-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--surface3); border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px 2px 2px; font-size: 11px; color: var(--text-muted); }
 .acc-chip img, .acc-chip .acc-noimg { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; background: var(--surface2); }
 .acc-chip.no-photo { padding-left: 8px; }
+.staff-card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-version { background: var(--accent-dim); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }

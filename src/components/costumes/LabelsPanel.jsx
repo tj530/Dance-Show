@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  LABEL_TEMPLATES, labelSheetDocument, printHtml, effectiveSize, slotMap, bagKey,
+  LABEL_TEMPLATES, labelSheetDocument, printHtml, effectiveSize, slotMap, bagKey, costumeKeyFor,
 } from '../../utils/costumes';
 import { bagCode, scanUrl, qrSvg } from '../../utils/pickupCodes';
 import { tightsText } from '../../utils/costumeText';
@@ -40,7 +40,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
         const routinesForDancer = c.routines.filter(r => r.students.includes(d));
         if (onlyReceived && !routinesForDancer.every(r => data.assignments[r.title]?.[d]?.received)) continue;
         const accessories = [...new Set(routinesForDancer.flatMap(r => {
-          const c = data.costumes[r.title];
+          const c = data.costumes[costumeKeyFor(data, r.title, d)];
           return [...(c?.sharedAccessories || []), c?.accessories?.trim(), c?.tightsNeeded === 'yes' ? tightsText(c).replace('Tights: ', 'tights (') + ')' : ''];
         }).filter(Boolean))].join('; ');
         const list = dancerClasses.get(d);
@@ -55,7 +55,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
           lines: routinesForDancer.map(r => ({
             slot: opts.slot ? slots[r.id] : null,
             title: c.routines.length > 1 || r.title !== c.key ? r.title : '', // class name is already on the label
-            costume: opts.costume ? data.costumes[r.title]?.name || '' : '',
+            costume: opts.costume ? data.costumes[costumeKeyFor(data, r.title, d)]?.name || '' : '',
             size: opts.size ? effectiveSize(data, r.title, d).size || '' : '',
           })),
         });

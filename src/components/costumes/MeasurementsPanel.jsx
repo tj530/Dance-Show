@@ -42,20 +42,24 @@ export default function MeasurementsPanel({ routines, data, api, showToast }) {
 
   function applyImport() {
     const byDancer = {};
+    const genders = {};
     [...pending.matched, ...pending.unmatched].forEach(r => {
       if (!r.dancer) return;
       byDancer[r.dancer] = { ...r.values, ...(r.notes ? { notes: r.notes } : {}) };
+      if (r.gender) genders[r.dancer] = r.gender;
     });
     api.mergeMeasurements(byDancer);
+    if (Object.keys(genders).length) api.mergeGenders(genders);
     showToast(`Measurements saved for ${Object.keys(byDancer).length} dancer(s)`);
     setPending(null);
   }
 
   function exportMeasurements() {
-    const headers = ['Dancer Name', ...MEASUREMENT_FIELDS.map(f => f.label), 'Notes'];
+    const headers = ['Dancer Name', 'Gender', ...MEASUREMENT_FIELDS.map(f => f.label), 'Notes'];
     const rows = roster.map(d => {
       const m = data.measurements[d] || {};
-      return [d, ...MEASUREMENT_FIELDS.map(f => m[f.key] || ''), m.notes || ''];
+      const g = data.dancerInfo?.[d]?.gender;
+      return [d, g === 'F' ? 'Girl' : g === 'M' ? 'Boy' : '', ...MEASUREMENT_FIELDS.map(f => m[f.key] || ''), m.notes || ''];
     });
     downloadText('dancer_measurements.csv', toCSV(headers, rows));
   }
@@ -124,6 +128,7 @@ export default function MeasurementsPanel({ routines, data, api, showToast }) {
           <thead>
             <tr>
               <th>Dancer</th>
+              <th title="Used to pick girls' or boys' costumes when a number has both">Gender</th>
               {MEASUREMENT_FIELDS.map(f => <th key={f.key}>{f.label}</th>)}
               <th>Notes</th>
               <th>Measured</th>
@@ -135,6 +140,13 @@ export default function MeasurementsPanel({ routines, data, api, showToast }) {
               return (
                 <tr key={d}>
                   <td className="cos-dancer">{d}</td>
+                  <td>
+                    <select className="cos-gender-select" value={data.dancerInfo?.[d]?.gender || ''} onChange={e => api.setGender(d, e.target.value)}>
+                      <option value="">—</option>
+                      <option value="F">Girl</option>
+                      <option value="M">Boy</option>
+                    </select>
+                  </td>
                   {MEASUREMENT_FIELDS.map(f => {
                     const raw = m[f.key] || '';
                     const bad = raw && parseInches(raw) === null;

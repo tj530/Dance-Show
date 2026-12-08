@@ -1,4 +1,4 @@
-import { escapeHtml, reportDocument } from './costumes';
+import { escapeHtml, reportDocument, costumeGroups, costumeKeyFor } from './costumes';
 import { tightsText } from './costumeText';
 
 /** How close (in routines) a dancer's next number has to be to count as a quick change. */
@@ -7,9 +7,10 @@ export const QUICK_CHANGE_WITHIN = 3;
 /**
  * Backstage run sheet — the show in order, with each number's costume, tights and accessories,
  * and every quick change (a dancer who is back on stage within a few numbers in a different costume).
- *   costumes: merged costume map (title → costume)
+ *   data: costume data merged with shared costumes (numbers can have several costume versions)
  */
-export function runSheetDocument({ lineup, routines, costumes, showName }) {
+export function runSheetDocument({ lineup, routines, data, showName }) {
+  const costumeOf = (r, d) => data.costumes[costumeKeyFor(data, r.title, d)] || {};
   const byId = Object.fromEntries(routines.map(r => [r.id, r]));
 
   // Flatten to show order, remembering where intermissions fall (a break resets quick changes)
@@ -20,7 +21,9 @@ export function runSheetDocument({ lineup, routines, costumes, showName }) {
     if (e.type === 'intermission') { items.push({ type: 'break', label: e.label }); act++; continue; }
     const r = byId[e.routineId];
     if (!r) continue;
-    items.push({ type: 'routine', slot: ++slot, act, r, c: costumes[r.title] || {} });
+    const groups = costumeGroups(data, r);
+    const worn = groups.length > 1 ? groups.filter(g => g.dancers.length) : groups;
+    items.push({ type: 'routine', slot: ++slot, act, r, groups: worn, many: groups.length > 1 });
   }
   const shows = items.filter(i => i.type === 'routine');
 
@@ -32,7 +35,8 @@ export function runSheetDocument({ lineup, routines, costumes, showName }) {
       const next = shows.slice(i + 1, i + 1 + QUICK_CHANGE_WITHIN).find(n => n.act === it.act && n.r.students.includes(d));
       if (next) {
         const between = next.slot - it.slot - 1;
-        const same = next.c.name && next.c.name === it.c.name;
+        const now = costumeOf(it.r, d).name, then = costumeOf(next.r, d).name;
+        const same = then && then === now;
         list.push(`${escapeHtml(d)} → #${next.slot}${same ? ' (same costume)' : ''} <i>${between === 0 ? 'NEXT number' : `${between} between`}</i>`);
       }
     }
@@ -41,13 +45,17 @@ export function runSheetDocument({ lineup, routines, costumes, showName }) {
 
   const rows = items.map(it => {
     if (it.type === 'break') return `<tr class="break"><td colspan="5">${escapeHtml(it.label)}</td></tr>`;
-    const c = it.c;
-    const extras = [tightsText(c), ...(c.sharedAccessories || []), c.accessories].filter(Boolean).map(escapeHtml).join('<br>');
+    const prefix = g => (it.many ? `<b>${escapeHtml(g.label)}</b> (${g.dancers.length}): ` : '');
+    const names = it.groups.map(g => prefix(g) + escapeHtml(g.costume.name || '—')).join('<br>');
+    const extras = it.groups.map(g => {
+      const list = [tightsText(g.costume), ...(g.costume.sharedAccessories || []), g.costume.accessories].filter(Boolean).map(escapeHtml).join(', ');
+      return list ? prefix(g) + list : '';
+    }).filter(Boolean).join('<br>');
     const q = quick.get(it);
     return `<tr>
       <td class="num"><b>${it.slot}</b></td>
       <td><b>${escapeHtml(it.r.title)}</b><div class="sub">${it.r.students.length} dancers</div></td>
-      <td>${escapeHtml(c.name || '—')}</td>
+      <td>${names || '—'}</td>
       <td>${extras || '—'}</td>
       <td class="${q.length ? 'qc' : ''}">${q.length ? q.join('<br>') : ''}</td>
     </tr>`;
