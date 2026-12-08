@@ -1,24 +1,31 @@
-import React, { useMemo, useState } from 'react';
-import { bagKey, effectiveSize, printHtml, reportDocument, escapeHtml, downloadText, toCSV } from '../../utils/costumes';
+import React, { useCallback, useMemo, useState } from 'react';
+import { bagKey, bagContents, printHtml, reportDocument, escapeHtml, downloadText, toCSV } from '../../utils/costumes';
+import { bagCode } from '../../utils/pickupCodes';
+import { hrefFor } from '../../utils/routes';
+import useHashParam from '../../useHashParam';
+import PickupScanner from './PickupScanner';
 
 /**
  * Pickup — check off each garment bag as families collect it.
- * Search a dancer's name to see every bag they should get.
+ * Search a dancer's name to see every bag they should get, or scan the QR codes on the labels.
+ * A bag's QR code opens this page with ?bag=<code>, so a phone's own camera app works too.
  */
 export default function PickupPanel({ classes, data, api, showName }) {
   const [search, setSearch] = useState('');
   const [view, setView] = useState('class'); // class | dancer
   const [hidePicked, setHidePicked] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [linkCode, setLinkCode] = useHashParam('bag');
 
   const bags = useMemo(() => {
     const out = [];
     classes.forEach(c => c.dancers.forEach(d => {
       const key = bagKey(c.key, d);
-      const routinesForDancer = c.routines.filter(r => r.students.includes(d));
+      const contents = bagContents(data, c, d);
       out.push({
-        key, dancer: d, className: c.key,
-        sizes: routinesForDancer.map(r => effectiveSize(data, r.title, d).size || '?').join(' / '),
-        ready: routinesForDancer.every(r => data.assignments[r.title]?.[d]?.received),
+        key, code: bagCode(key), dancer: d, className: c.key, contents,
+        sizes: contents.items.map(i => i.size || '?').join(' / '),
+        ready: contents.ready,
         pickup: data.pickups[key] || {},
       });
     }));
@@ -50,6 +57,9 @@ export default function PickupPanel({ classes, data, api, showName }) {
       ? { pickedUp: true, date: new Date().toISOString() }
       : { pickedUp: false, date: '' });
   }
+  const findBag = useCallback(code => bags.find(b => b.code === code) || null, [bags]);
+  const linkBag = linkCode ? findBag(linkCode) : null;
+  const closeScanner = useCallback(() => setScanning(false), []);
 
   function printSheets() {
     const body = classes.map((c, i) => `
@@ -78,10 +88,30 @@ export default function PickupPanel({ classes, data, api, showName }) {
         <h2>Costume pickup</h2>
         <span className="count-pill">{pickedCount} / {bags.length} picked up</span>
         <div className="cos-header-actions">
+          <button className="btn-sm cos-btn-accent" onClick={() => setScanning(true)}>📷 Scan bags</button>
           <button className="btn-sm" onClick={exportNotPicked}>Export not picked up</button>
-          <button className="btn-sm cos-btn-accent" onClick={printSheets}>Print sign-off sheets</button>
+          <button className="btn-sm" onClick={printSheets}>Print sign-off sheets</button>
         </div>
       </div>
+      {linkCode && (
+        <div className={`scan-link ${linkBag ? (linkBag.pickup.pickedUp ? 'already' : '') : 'unknown'}`}>
+          {linkBag ? (
+            <>
+              <div>
+                <div className="scan-link-label">Scanned bag</div>
+                <strong>{linkBag.dancer}</strong> · {linkBag.className}{linkBag.contents.sizes ? ` · Size ${linkBag.contents.sizes}` : ''}
+                {linkBag.contents.accessories.length > 0 && <div className="field-hint">Includes: {linkBag.contents.accessories.join(', ')}</div>}
+                {!linkBag.ready && <div className="cos-warn">Not every costume in this bag is marked received</div>}
+              </div>
+              {linkBag.pickup.pickedUp
+                ? <span className="scan-link-done">✓ Picked up {linkBag.pickup.date ? new Date(linkBag.pickup.date).toLocaleDateString() : ''}</span>
+                : <button className="btn-generate" onClick={() => toggle(linkBag, true)}>Mark picked up</button>}
+            </>
+          ) : <div>That QR code doesn’t match a garment bag in this show.</div>}
+          <button className="btn-link" onClick={() => setLinkCode(null)}>Close</button>
+        </div>
+      )}
+
       <div className="cos-progress"><div style={{ width: `${bags.length ? (pickedCount / bags.length) * 100 : 0}%` }} /></div>
 
       <div className="cos-filter-row">
@@ -101,7 +131,9 @@ export default function PickupPanel({ classes, data, api, showName }) {
           {items.map(b => (
             <div key={b.key} className={`cos-pickup-row ${b.pickup.pickedUp ? 'done' : ''}`}>
               <input type="checkbox" className="cos-check" checked={!!b.pickup.pickedUp} onChange={e => toggle(b, e.target.checked)} />
-              <span className="cos-pickup-name">{view === 'class' ? b.dancer : b.className}</span>
+              <span className="cos-pickup-name">
+                {view === 'class' ? <a href={hrefFor('dancers', { d: b.dancer })} title="Open this dancer">{b.dancer}</a> : b.className}
+              </span>
               <span className="cos-size-chip"><b>{b.sizes}</b></span>
               {!b.ready && <span className="cos-warn" title="Not every costume in this bag is marked received">not all received</span>}
               <input className="cos-by" placeholder="Picked up by…" value={b.pickup.by || ''}
@@ -111,6 +143,11 @@ export default function PickupPanel({ classes, data, api, showName }) {
           ))}
         </div>
       ))}
+
+      {scanning && (
+        <PickupScanner findBag={findBag} total={bags.length} picked={pickedCount} onClose={closeScanner}
+          onMark={b => toggle(b, true)} onUndo={b => toggle(b, false)} onBy={(b, name) => api.updatePickup(b.key, { by: name })} />
+      )}
     </div>
   );
 }

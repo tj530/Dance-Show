@@ -430,7 +430,7 @@ export default function App({ profile, cloud = {}, onSignOut }) {
           />
         )}
 
-        {['setup', 'measurements', 'charts', 'orders', 'labels', 'pickup'].includes(activeTab) && (
+        {['dancers', 'setup', 'measurements', 'charts', 'orders', 'labels', 'pickup'].includes(activeTab) && (
           <CostumesPage
             routines={routines} lineup={lineup} showName={settings.showName}
             data={costumeData} setData={setCostumeData} showToast={showToast}

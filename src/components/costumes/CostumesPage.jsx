@@ -5,6 +5,7 @@ import SizeChartsPanel from './SizeChartsPanel';
 import OrdersPanel from './OrdersPanel';
 import LabelsPanel from './LabelsPanel';
 import PickupPanel from './PickupPanel';
+import DancerLookup from './DancerLookup';
 import { buildClasses, mergeSharedCostumes, costumeStatus, costumeCost, money, bagKey, downloadText } from '../../utils/costumes';
 import { defaultCostumeData } from '../../utils/costumeStorage';
 import './costumes.css';
@@ -196,6 +197,7 @@ export default function CostumesPage({ routines, lineup, showName, data: ownData
       {sub === 'orders' && <OrdersPanel {...props} />}
       {sub === 'labels' && <LabelsPanel {...props} />}
       {sub === 'pickup' && <PickupPanel {...props} />}
+      {sub === 'dancers' && <DancerLookup {...props} />}
     </div>
   );
 }

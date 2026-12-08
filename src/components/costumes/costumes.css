@@ -239,3 +239,70 @@
 .photo-viewer-acc { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .photo-viewer-acc img, .photo-viewer-acc .costume-photo-loading { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); }
 .photo-viewer-close { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 20px; cursor: pointer; z-index: 1; }
+
+/* ── Dancer lookup ─────────────────────────────────────────────── */
+.dl { align-items: flex-start; }
+.dl-list { position: sticky; top: 124px; max-height: calc(100vh - 140px); display: flex; flex-direction: column; }
+.dl-names { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 0 8px; flex: 1; min-height: 120px; }
+.dl-name { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid transparent; background: none; cursor: pointer; text-align: left; font-family: inherit; font-size: 13.5px; color: var(--text); }
+.dl-name:hover { background: var(--surface2); }
+.dl-name.active { background: var(--accent-dim); border-color: var(--accent); }
+.dl-name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
+.dl-dot.missing { background: var(--danger); }
+.dl-dot.open { background: var(--warning); }
+.dl-dot.ready { background: var(--accent2); }
+.dl-dot.done { background: var(--success); }
+.dl-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text-muted); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.dl-profile { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dl-title { font-size: 22px; margin-bottom: 2px; }
+.dl-sub { color: var(--text); margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.dl-measure { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.dl-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.dl-notes { grid-column: 1 / -1; }
+.dl-bag-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.dl-bag-title { color: var(--text); font-size: 16px; }
+.dl-pickup { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); padding: 6px 12px; border: 1px solid var(--border); border-radius: 99px; cursor: pointer; }
+.dl-pickup.done { color: var(--success); border-color: var(--success); background: var(--success-dim); }
+.dl-item { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.dl-photo { width: 84px; height: 110px; flex-shrink: 0; }
+.dl-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dl-item-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dl-size-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.dl-size { font-size: 16px; }
+.dl-rec { cursor: default; font-size: 12px; }
+.dl-edit-link { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 600; }
+@media (max-width: 900px) { .dl-list { position: static; max-height: 360px; } }
+
+/* ── Pickup: scanned link + camera scanner ────────────────────── */
+.scan-link { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: space-between; padding: 14px 16px; margin: 0 0 14px; border: 2px solid var(--accent); background: var(--accent-dim); border-radius: var(--radius); font-size: 14px; }
+.scan-link.already { border-color: var(--success); background: var(--success-dim); }
+.scan-link.unknown { border-color: var(--danger); background: var(--danger-dim); }
+.scan-link-label { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); font-weight: 700; }
+.scan-link-done { color: var(--success); font-weight: 700; }
+.cos-pickup-name a { color: inherit; text-decoration: none; }
+.cos-pickup-name a:hover { color: var(--accent); text-decoration: underline; }
+
+.scanner { position: fixed; inset: 0; z-index: 600; background: #111; color: #fff; display: flex; flex-direction: column; }
+.scanner-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #1b1b1f; }
+.scanner-top strong { font-size: 16px; }
+.scanner-count { flex: 1; font-size: 13px; color: #c9c9d1; }
+.scanner-view { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.scanner-view video { width: 100%; height: 100%; object-fit: cover; }
+.scanner-frame { position: absolute; width: min(62vw, 300px); aspect-ratio: 1; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+.scanner-hint { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 14px; text-shadow: 0 1px 3px #000; }
+.scanner-error { max-width: 420px; padding: 24px; text-align: center; color: #eee; line-height: 1.5; }
+.scanner-result { background: #fff; color: var(--text); padding: 16px 18px 20px; border-top: 6px solid var(--accent); display: flex; flex-direction: column; gap: 4px; }
+.scanner-result.marked { border-top-color: var(--success); }
+.scanner-result.already { border-top-color: var(--warning); }
+.scanner-result.unknown { border-top-color: var(--danger); }
+.scanner-status { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
+.scanner-result.marked .scanner-status { color: var(--success); }
+.scanner-result.already .scanner-status { color: var(--warning); }
+.scanner-result.unknown .scanner-status { color: var(--danger); }
+.scanner-name { font-size: 24px; font-weight: 800; line-height: 1.2; }
+.scanner-class { font-size: 15px; font-weight: 600; color: var(--text-muted); }
+.scanner-line { font-size: 13px; color: var(--text-muted); }
+.scanner-warn { font-size: 13px; color: var(--warning); font-weight: 600; }
+.scanner-actions { display: flex; gap: 8px; margin-top: 8px; }
+.scanner-actions input { flex: 1; }

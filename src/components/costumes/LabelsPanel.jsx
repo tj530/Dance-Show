@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
-  LABEL_TEMPLATES, labelSheetDocument, printHtml, effectiveSize, slotMap,
+  LABEL_TEMPLATES, labelSheetDocument, printHtml, effectiveSize, slotMap, bagKey,
 } from '../../utils/costumes';
+import { bagCode, scanUrl, qrSvg } from '../../utils/pickupCodes';
 import { tightsText } from '../../utils/costumeText';
 
 const PREVIEW_SCALE = 0.6;
@@ -17,7 +18,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
   const [startAt, setStartAt] = useState(1);
   const [onlyReceived, setOnlyReceived] = useState(false);
   const [dancerFilter, setDancerFilter] = useState('');
-  const [opts, setOpts] = useState({ slot: false, size: true, costume: true, show: true, bagCount: true });
+  const [opts, setOpts] = useState({ slot: false, size: true, costume: true, show: true, bagCount: true, qr: true });
   const [testOutlines, setTestOutlines] = useState(false);
   const t = LABEL_TEMPLATES[template];
   const perSheet = t.cols * t.rows;
@@ -50,6 +51,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
           showName: opts.show ? showName : '',
           bagCount: opts.bagCount ? list.length : 1,
           bagIndex: list.indexOf(c.key) + 1,
+          qr: opts.qr && t.size !== 'sm' ? qrSvg(scanUrl(bagCode(bagKey(c.key, d)))) : '',
           lines: routinesForDancer.map(r => ({
             slot: opts.slot ? slots[r.id] : null,
             title: c.routines.length > 1 || r.title !== c.key ? r.title : '', // class name is already on the label
@@ -61,7 +63,7 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
     }
     if (sort === 'dancer') out.sort((a, b) => a.dancer.localeCompare(b.dancer) || a.bagIndex - b.bagIndex);
     return out;
-  }, [classes, chosen, lineup, data, sort, onlyReceived, dancerFilter, opts, showName]);
+  }, [classes, chosen, lineup, data, sort, onlyReceived, dancerFilter, opts, showName, t.size]);
 
   const previewDoc = useMemo(() => labelSheetDocument(labels, template, { startAt, outline: true }), [labels, template, startAt]);
   const sheets = Math.max(1, Math.ceil((labels.length + startAt - 1) / perSheet));
@@ -107,6 +109,10 @@ export default function LabelsPanel({ classes, lineup, data, api, showName }) {
             <label className="cos-inline-check"><input type="checkbox" checked={opts.slot} onChange={e => setOpt('slot', e.target.checked)} /> Show order #</label>
             <label className="cos-inline-check"><input type="checkbox" checked={opts.bagCount} onChange={e => setOpt('bagCount', e.target.checked)} /> "Bag 1 of 3" count</label>
             <label className="cos-inline-check"><input type="checkbox" checked={opts.show} onChange={e => setOpt('show', e.target.checked)} /> Show name</label>
+            <label className="cos-inline-check" title={t.size === 'sm' ? 'Too small for a QR code — choose a bigger label sheet' : ''}>
+              <input type="checkbox" checked={opts.qr && t.size !== 'sm'} disabled={t.size === 'sm'} onChange={e => setOpt('qr', e.target.checked)} />
+              QR code for scan-to-pickup {t.size === 'sm' && <span className="field-hint">(not on 1" labels)</span>}
+            </label>
           </div>
         </div>
 

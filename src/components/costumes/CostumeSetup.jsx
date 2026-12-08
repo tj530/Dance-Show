@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL,
+  costumeStatus, costumeCost, effectiveSize, money, FIELD_LABEL, fitClass, fitWord,
   FIT_TYPES, defaultFitType, diffLabel, formatInches,
 } from '../../utils/costumes';
 import CostumeEditor from '../shared/CostumeEditor';
@@ -309,16 +309,6 @@ function RoutineCostume({ routine, classKey, data, api, staff, multiple, shared,
   );
 }
 
-function fitClass(rec) {
-  if (rec.over) return 'over';
-  if (rec.mixed) return 'mixed';
-  if (rec.snug) return 'snug';
-  if (rec.missing?.length) return 'partial';
-  return 'good';
-}
-function fitWord(rec) {
-  return { over: 'over chart', mixed: 'check', snug: 'snug', partial: 'partial', good: 'good fit' }[fitClass(rec)];
-}
 
 /** Dropdown of chart sizes ("Use suggested" by default) or a free-text box when there is no chart. */
 function SizePicker({ sizes, value, suggested, locked, onChange }) {

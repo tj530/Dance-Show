@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { tightsText } from './costumeText';
 
 // ── Measurement fields ──────────────────────────────────────────
 // Every measurement is stored in inches. Size charts pick which of these they use.
@@ -236,6 +237,26 @@ export function bagKey(classKey, dancer) {
 }
 
 /**
+ * What goes in one garment bag (one dancer, one class): each number's costume and size,
+ * plus accessories and tights to pack.
+ */
+export function bagContents(data, cls, dancer) {
+  const routines = cls.routines.filter(r => r.students.includes(dancer));
+  const items = routines.map(r => {
+    const c = data.costumes[r.title] || {};
+    const a = data.assignments[r.title]?.[dancer] || {};
+    return { routine: r, costume: c, size: effectiveSize(data, r.title, dancer).size || '', received: Boolean(a.received) };
+  });
+  const accessories = [...new Set(items.flatMap(i => [
+    ...(i.costume.sharedAccessories || []),
+    i.costume.accessories?.trim(),
+    i.costume.tightsNeeded === 'yes' ? tightsText(i.costume).replace('Tights: ', 'tights (') + ')' : '',
+  ]).filter(Boolean))];
+  const sizes = items.map(i => i.size).filter(Boolean).join(' / ');
+  return { items, accessories, sizes, ready: items.length > 0 && items.every(i => i.received) };
+}
+
+/**
  * Combine the owner's private costume data with the shared (staff-editable) costumes.
  * Name, vendor, tights, photo and accessories come from the shared costume; costs, sizes,
  * order status etc. stay private. Every costume screen reads this merged view.
@@ -296,6 +317,18 @@ export function effectiveSize(data, routineKey, dancer) {
     if (i !== -1) diff = i - rec.index;
   }
   return { size, source, rec, diff, chart };
+}
+
+/** How comfortable the recommended size is: over | mixed | snug | partial | good. */
+export function fitClass(rec) {
+  if (rec.over) return 'over';
+  if (rec.mixed) return 'mixed';
+  if (rec.snug) return 'snug';
+  if (rec.missing?.length) return 'partial';
+  return 'good';
+}
+export function fitWord(rec) {
+  return { over: 'over chart', mixed: 'check', snug: 'snug', partial: 'partial', good: 'good fit' }[fitClass(rec)];
 }
 
 /** "Sized up 1", "Sized down 2", "Same" for a diff from effectiveSize. */
@@ -474,7 +507,8 @@ export const LABEL_TEMPLATES = {
 
 /**
  * Build the printable label sheet document.
- * labels: [{ dancer, className, lines: [{ slot, title, costume, size }], accessories, showName, bagCount }]
+ * labels: [{ dancer, className, lines: [{ slot, title, costume, size }], accessories, showName, bagCount, qr }]
+ * qr: optional SVG markup, printed in the bottom-right corner (not on the small 1" labels).
  * startAt: 1-based position on the first sheet (to reuse a partly used sheet).
  */
 export function labelSheetDocument(labels, templateId, { startAt = 1, outline = false } = {}) {
@@ -495,11 +529,12 @@ export function labelSheetDocument(labels, templateId, { startAt = 1, outline = 
           const text = [x.title, x.costume].filter(Boolean).map(escapeHtml).join(' — ');
           return `<div class="line">${x.slot ? `<b>#${x.slot}</b> ` : ''}${text}${x.size ? ` <span class="size">${escapeHtml(x.size)}</span>` : ''}</div>`;
         }).join('');
-    return `<div class="name">${escapeHtml(l.dancer)}</div>
+    const qr = l.qr && t.size !== 'sm' ? `<div class="qr">${l.qr}</div>` : '';
+    return `<div class="content"><div class="name">${escapeHtml(l.dancer)}</div>
       <div class="cls">${escapeHtml(l.className)}</div>
       ${lines}
       ${l.accessories && t.size !== 'sm' ? `<div class="acc">Includes: ${escapeHtml(l.accessories)}</div>` : ''}
-      ${t.size !== 'sm' && (l.showName || l.bagCount > 1) ? `<div class="foot"><span>${escapeHtml(l.showName || '')}</span>${l.bagCount > 1 ? `<span>${l.bagIndex} of ${l.bagCount} bags</span>` : ''}</div>` : ''}`;
+      ${t.size !== 'sm' && (l.showName || l.bagCount > 1) ? `<div class="foot"><span>${escapeHtml(l.showName || '')}</span>${l.bagCount > 1 ? `<span>${l.bagIndex} of ${l.bagCount} bags</span>` : ''}</div>` : ''}</div>${qr}`;
   };
 
   const sheetHtml = sheet => {
@@ -522,8 +557,11 @@ export function labelSheetDocument(labels, templateId, { startAt = 1, outline = 
   .sheet:last-child { page-break-after: auto; }
   .label { position: absolute; width: ${t.w}in; height: ${t.h}in; box-sizing: border-box;
            padding: ${t.size === 'sm' ? '0.06in 0.12in' : '0.14in 0.2in'}; overflow: hidden;
-           display: flex; flex-direction: column; gap: ${t.size === 'sm' ? 0 : 2}pt;
+           display: flex; gap: 0.1in;
            ${outline ? 'outline: 1px dashed #bbb; outline-offset: -1px;' : ''} }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: ${t.size === 'sm' ? 0 : 2}pt; }
+  .qr { flex-shrink: 0; align-self: flex-end; width: ${t.size === 'lg' ? 1.2 : 0.95}in; height: ${t.size === 'lg' ? 1.2 : 0.95}in; }
+  .qr svg { width: 100%; height: 100%; display: block; }
   .name { font-size: ${fs.name}pt; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cls { font-size: ${fs.cls}pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3pt; border-bottom: 1px solid #000; padding-bottom: 1pt; margin-bottom: 1pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .line { font-size: ${fs.line}pt; line-height: 1.2; }
